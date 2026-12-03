@@ -156,7 +156,8 @@ def lspatchEngineSha256 = 'd238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92
 def lspatchEngineFile = layout.buildDirectory.file("generated/lspatch/lspatch-v1.2-487-release.jar")
 def lspatchEngineAssets = layout.buildDirectory.dir("generated/lspatch/assets")
 
-android.sourceSets.main.assets.srcDir(lspatchEngineAssets)
+def lspatchResourcesDir = layout.buildDirectory.dir('generated/lspatch/assets/resources')
+android.sourceSets.main.assets.srcDir(lspatchResourcesDir)
 
 tasks.register('prepareLspatchEngine') {
     outputs.file(lspatchEngineFile)
@@ -224,7 +225,7 @@ tasks.register('prepareLspatchEngine') {
         }
         def dex = new File(dexDir, 'classes.dex')
         if (!dex.isFile()) throw new GradleException('D8 did not produce the LSPatch engine DEX.')
-        def packagedDex = new File(assetsDir, 'lspatch-engine.dex')
+        def packagedDex = new File(resources, 'lspatch-engine.dex')
         packagedDex.bytes = dex.bytes
     }
 }
