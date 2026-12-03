@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phosphor-style package-check icon, custom Eclipse 2 combination. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M128,16l88,48v96l-88,48 -88,-48V64zM128,34.5L58,72.7v78.6l70,38.2 70,-38.2V72.7zM120,62h16v58h-16zM120,134h16v16h-16z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M184,156l11.3,11.3 -37.7,37.7 -23.3,-23.3 11.3,-11.3 12,12z" />
+</vector>
