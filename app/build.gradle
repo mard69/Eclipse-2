@@ -210,7 +210,7 @@ tasks.register('prepareLspatchEngine') {
         }
 
         def sdk = android.sdkDirectory
-        def androidJar = new File(sdk, "platforms/android-${android.compileSdkVersion}/android.jar")
+        def androidJar = new File(sdk, 'platforms/android-34/android.jar')
         if (!androidJar.isFile()) {
             throw new GradleException("Android platform jar not found: ${androidJar}")
         }
