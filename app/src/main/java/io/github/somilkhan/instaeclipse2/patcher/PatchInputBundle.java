@@ -106,7 +106,7 @@ public final class PatchInputBundle {
         }
 
         if (apkFiles.isEmpty()) throw new IOException("No APK files were found in the selected bundle.");
-        if (apkFiles.size() > 1 && !containsBase(apkFiles)) {
+        if (!containsBase(apkFiles)) {
             throw new IOException("This split bundle has no base APK. Select the complete APK bundle.");
         }
 
