@@ -70,7 +70,7 @@ public final class LspatchEngine {
                 Object builder = specClass.getMethod("builder").invoke(null);
                 Class<?> builderClass = builder.getClass();
                 invoke(builderClass, builder, "apks", new Class<?>[]{List.class},
-                        Collections.singletonList(input.getApkFiles()));
+                        input.getApkFiles());
                 invoke(builderClass, builder, "module", new Class<?>[]{File.class}, moduleApk);
                 invoke(builderClass, builder, "outputDir", new Class<?>[]{File.class}, outputDirectory);
                 invoke(builderClass, builder, "useManager", new Class<?>[]{boolean.class}, false);
