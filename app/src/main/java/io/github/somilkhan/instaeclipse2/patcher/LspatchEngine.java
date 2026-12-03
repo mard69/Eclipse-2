@@ -44,7 +44,7 @@ public final class LspatchEngine {
             throw new IOException("The patch request is incomplete.");
         }
         synchronized (PATCH_LOCK) {
-            PatchApkInspector.inspect(context, input);
+            PatchApkInspector.Inspection inputInspection = PatchApkInspector.inspect(context, input);
             if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
                 throw new IOException("Could not create the patched APK output folder.");
             }
@@ -99,6 +99,7 @@ public final class LspatchEngine {
                 if (outputs.size() != input.getApkCount()) {
                     throw new IOException("LSPatch produced an incomplete split APK set.");
                 }
+                PatchApkInspector.validatePatchedOutputs(context, outputs, inputInspection.getVersionCode());
                 return Collections.unmodifiableList(outputs);
             } catch (InvocationTargetException e) {
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
