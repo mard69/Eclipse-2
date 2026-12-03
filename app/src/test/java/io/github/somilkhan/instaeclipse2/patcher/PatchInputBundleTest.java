@@ -1,0 +1,99 @@
+package io.github.somilkhan.instaeclipse2.patcher;
+
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
+
+public class PatchInputBundleTest {
+    @Rule public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
+    @Test public void stagesSingleApk() throws Exception {
+        File source = fakeApk("instagram.apk");
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.extract(
+                source, "instagram.apk", temporaryFolder.newFolder("single-out"));
+
+        assertEquals(1, result.getApkCount());
+        assertEquals("base.apk", result.getBaseApk().getName());
+        assertTrue(result.getTotalBytes() > 0);
+    }
+
+    @Test public void stagesBaseAndSplitFromNestedApksBundle() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "instagram.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "splits/base.apk");
+            addApk(zip, "splits/split_config.arm64_v8a.apk");
+            addApk(zip, "splits/split_config.xxhdpi.apk");
+            zip.putNextEntry(new ZipEntry("toc.pb"));
+            zip.write(new byte[]{1, 2, 3});
+            zip.closeEntry();
+        }
+
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.extract(
+                bundle, "instagram.apks", temporaryFolder.newFolder("bundle-out"));
+
+        assertEquals(3, result.getApkCount());
+        assertEquals("base.apk", result.getBaseApk().getName());
+        assertTrue(new File(result.getBaseApk().getParentFile(),
+                "split_config.arm64_v8a.apk").isFile());
+        assertTrue(new File(result.getBaseApk().getParentFile(),
+                "split_config.xxhdpi.apk").isFile());
+    }
+
+    @Test public void rejectsUnsupportedFileType() throws Exception {
+        File source = temporaryFolder.newFile("instagram.zip");
+        try {
+            PatchInputBundle.extract(source, "instagram.zip", temporaryFolder.newFolder("bad-out"));
+            fail("Expected unsupported extension to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Choose an APK"));
+        }
+    }
+
+    @Test public void rejectsSplitBundleWithoutBaseApk() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "missing-base.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "split_config.arm64_v8a.apk");
+        }
+        try {
+            PatchInputBundle.extract(bundle, "missing-base.apks",
+                    temporaryFolder.newFolder("missing-base-out"));
+            fail("Expected incomplete split set to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("no base APK"));
+        }
+    }
+
+    private File fakeApk(String name) throws IOException {
+        File apk = new File(temporaryFolder.getRoot(), name);
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(apk))) {
+            zip.putNextEntry(new ZipEntry("AndroidManifest.xml"));
+            zip.write(new byte[]{0x03, 0x00, 0x08, 0x00});
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("classes.dex"));
+            zip.write(new byte[]{0x64, 0x65, 0x78});
+            zip.closeEntry();
+        }
+        return apk;
+    }
+
+    private void addApk(ZipOutputStream outer, String entryName) throws IOException {
+        File apk = fakeApk("temp-" + entryName.substring(entryName.lastIndexOf('/') + 1));
+        outer.putNextEntry(new ZipEntry(entryName));
+        try (java.io.FileInputStream in = new java.io.FileInputStream(apk)) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) outer.write(buffer, 0, read);
+        }
+        outer.closeEntry();
+    }
+}
