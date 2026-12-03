@@ -134,3 +134,101 @@ dependencies {
     // Same pinned artifact on the JVM test classpath, for the adapter contract tests.
     testImplementation 'io.github.libxposed:api:102.0.0'
 }
+
+
+// ---- Pinned LSPatch engine for the integrated, no-root patcher ----------------------------
+// The upstream fat JAR contains the patch API, apkzlib dependencies and loader resources.
+// We convert its classes to DEX at build time, then load that DEX in an isolated classloader.
+// No LSPatch manager app or root access is required by the resulting patched Instagram APK.
+configurations {
+    lspatchD8
+}
+
+dependencies {
+    // Newer D8 understands the Java 21 bytecode used by LSPatch v1.2; this does not upgrade
+    // Eclipse 2's AGP/JDK toolchain.
+    lspatchD8 'com.android.tools:r8:9.2.1'
+}
+
+def lspatchEngineVersion = 'v1.2'
+def lspatchEngineBuild = '487'
+def lspatchEngineSha256 = 'd238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165'
+def lspatchEngineFile = layout.buildDirectory.file("generated/lspatch/lspatch-v1.2-487-release.jar")
+def lspatchEngineAssets = layout.buildDirectory.dir("generated/lspatch/assets")
+
+android.sourceSets.main.assets.srcDir(lspatchEngineAssets)
+
+tasks.register('prepareLspatchEngine') {
+    outputs.file(lspatchEngineFile)
+    outputs.dir(lspatchEngineAssets)
+
+    doLast {
+        def engineJar = lspatchEngineFile.get().asFile
+        def assetsDir = lspatchEngineAssets.get().asFile
+        engineJar.parentFile.mkdirs()
+        assetsDir.mkdirs()
+
+        if (!engineJar.isFile()) {
+            def url = new URL("https://github.com/JingMatrix/LSPatch/releases/download/${lspatchEngineVersion}/lspatch-${lspatchEngineVersion}-${lspatchEngineBuild}-release.jar")
+            def connection = url.openConnection()
+            connection.connectTimeout = 20000
+            connection.readTimeout = 120000
+            connection.setRequestProperty('User-Agent', 'Eclipse2-build')
+            connection.getInputStream().withCloseable { input ->
+                engineJar.withOutputStream { output -> output << input }
+            }
+        }
+
+        def digest = java.security.MessageDigest.getInstance('SHA-256')
+                .digest(engineJar.bytes).encodeHex().toString()
+        if (digest != lspatchEngineSha256) {
+            engineJar.delete()
+            throw new GradleException("LSPatch engine checksum mismatch: ${digest}")
+        }
+
+        // Keep every runtime resource (including META-INF/services and assets/lspatch/*)
+        // addressable through the isolated patcher classloader. Java class files are handled by D8.
+        def resources = new File(assetsDir, 'resources')
+        if (resources.exists()) resources.deleteDir()
+        resources.mkdirs()
+        new java.util.jar.JarFile(engineJar).withCloseable { jar ->
+            def entries = jar.entries()
+            while (entries.hasMoreElements()) {
+                def entry = entries.nextElement()
+                if (entry.isDirectory() || entry.name.endsWith('.class')
+                        || entry.name == 'META-INF/MANIFEST.MF'
+                        || entry.name ==~ /(?i)META-INF\/[^/]+\.(SF|DSA|RSA)$/) {
+                    continue
+                }
+                def target = new File(resources, entry.name)
+                target.parentFile.mkdirs()
+                jar.getInputStream(entry).withCloseable { input ->
+                    target.withOutputStream { output -> output << input }
+                }
+            }
+        }
+
+        def sdk = android.sdkDirectory
+        def androidJar = new File(sdk, "platforms/android-${android.compileSdkVersion}/android.jar")
+        if (!androidJar.isFile()) {
+            throw new GradleException("Android platform jar not found: ${androidJar}")
+        }
+        def dexDir = new File(assetsDir, 'dex')
+        if (dexDir.exists()) dexDir.deleteDir()
+        dexDir.mkdirs()
+        javaexec {
+            classpath = configurations.lspatchD8
+            mainClass = 'com.android.tools.r8.D8'
+            args '--release', '--min-api', '28', '--lib', androidJar.absolutePath,
+                    '--output', dexDir.absolutePath, engineJar.absolutePath
+        }
+        def dex = new File(dexDir, 'classes.dex')
+        if (!dex.isFile()) throw new GradleException('D8 did not produce the LSPatch engine DEX.')
+        def packagedDex = new File(assetsDir, 'lspatch-engine.dex')
+        packagedDex.bytes = dex.bytes
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('prepareLspatchEngine')
+}
