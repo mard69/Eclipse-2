@@ -520,6 +520,16 @@ public class FollowListExportHook {
         try { return findFragment(bridge, cl); } catch (Throwable t) { return null; }
     }
     public static Map<String, String[]> loadedUsers(View root) { return listUsers(root); }
+
+    /** Every loaded row user as the model object, by username. Empty when no list is showing. */
+    public static Map<String, Object> loadedUserObjects(View root) {
+        Map<String, Object> objects = new LinkedHashMap<>();
+        AbsListView list = findList(root);
+        Adapter ad = list != null ? list.getAdapter() : null;
+        if (ad instanceof HeaderViewListAdapter h) ad = h.getWrappedAdapter();
+        if (ad != null) collect(ad, true, objects);
+        return objects;
+    }
     /** True/false: IG's pager has / has no next page; null: no pager resolved. */
     public static Boolean hasMorePages(Object frag) {
         try { Object pg = pagerField != null ? pagerField.get(frag) : null; return pg == null ? null : nextMaxIdField.get(pg) != null; } catch (Throwable t) { return null; }
@@ -547,6 +557,14 @@ public class FollowListExportHook {
 
     /** id → {username, full name, id} for every User reachable from the adapter, in order. */
     private static Map<String, String[]> collect(Object adapter, boolean rowsOnly) {
+        return collect(adapter, rowsOnly, null);
+    }
+
+    /**
+     * @param objectsOut when non-null, also receives username -> the user model itself, for
+     *                   callers that need more than name and id (FollowListLabels).
+     */
+    private static Map<String, String[]> collect(Object adapter, boolean rowsOnly, Map<String, Object> objectsOut) {
         Map<String, String[]> out = new LinkedHashMap<>();
         Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         ArrayDeque<Object[]> q = new ArrayDeque<>();
@@ -565,7 +583,10 @@ public class FollowListExportHook {
                 String id = userId(o);
                 String full = null;
                 try { if (fullNameGetter != null) full = (String) fullNameGetter.invoke(o); } catch (Throwable ignored) {}
-                if (u != null) out.putIfAbsent(id != null ? id : u, new String[]{u, full, id});
+                if (u != null) {
+                    out.putIfAbsent(id != null ? id : u, new String[]{u, full, id});
+                    if (objectsOut != null) objectsOut.putIfAbsent(u, o);
+                }
                 continue;
             }
             if (d >= 4) continue;

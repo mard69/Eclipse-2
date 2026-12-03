@@ -173,12 +173,12 @@ public class ProfileFollowsYouHook {
                     // re-renders with the new state instead of the one captured first.
                     boolean firstTime = !(tv.getTag(R.id.ie_follows_you_tag) instanceof Relationship.State);
                     tv.setTag(R.id.ie_follows_you_tag, fm);
-                    label(tv, fm);
+                    RelationshipLabel.apply(tv, fm);
                     if (firstTime) {
                         tv.addOnLayoutChangeListener((w, l, t, r, b, ol, ot, or, ob) -> w.post(() -> {
                             Object cur = w.getTag(R.id.ie_follows_you_tag);
                             if (FeatureFlags.profileFollowsYouLabel && cur instanceof Relationship.State cs)
-                                label((TextView) w, cs);
+                                RelationshipLabel.apply((TextView) w, cs);
                         }));
                     }
                     return;
@@ -201,7 +201,7 @@ public class ProfileFollowsYouHook {
     }
 
     private static void standalone(TextView tv, Relationship.State st) {
-        String text = labelText(tv.getContext(), st);
+        String text = RelationshipLabel.text(tv.getContext(), st);
         SpannableStringBuilder sb = new SpannableStringBuilder(text);
         boolean dark = Relationship.isLight(tv.getCurrentTextColor());
         sb.setSpan(new ForegroundColorSpan(Relationship.color(st, dark)), 0, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -229,42 +229,6 @@ public class ProfileFollowsYouHook {
                 try { f.setAccessible(true); if (userId.equals(f.get(user))) return true; } catch (Throwable ignored) {}
             }
         return false;
-    }
-
-    private static String labelText(Context ctx, Relationship.State st) {
-        switch (st) {
-            case MUTUAL: return I18n.t(ctx, R.string.ig_profile_mutual);
-            case FOLLOWS_YOU: return I18n.t(ctx, R.string.ig_profile_follows_you);
-            case YOU_FOLLOW: return I18n.t(ctx, R.string.ig_profile_not_following_back);
-            case NONE:
-            default: return I18n.t(ctx, R.string.ig_profile_not_following_you);
-        }
-    }
-
-    /** Every label we may have appended earlier, so a state change replaces rather than stacks. */
-    private static java.util.List<String> allLabels(Context ctx) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        for (Relationship.State st : Relationship.State.values()) out.add(labelText(ctx, st));
-        return out;
-    }
-
-    private static void label(TextView tv, Relationship.State st) {
-        CharSequence cur = tv.getText();
-        if (cur == null || cur.length() == 0) return;
-        Context ctx = tv.getContext();
-        String want = labelText(ctx, st);
-        String s = cur.toString();
-        if (s.endsWith(Relationship.MARK + want)) return;
-        String base = Relationship.strip(s, allLabels(ctx));
-        // Keep IG's own spans on the name when nothing of ours is there yet.
-        SpannableStringBuilder sb = base.length() == s.length()
-                ? new SpannableStringBuilder(cur) : new SpannableStringBuilder(cur.subSequence(0, base.length()));
-        int start = sb.length();
-        sb.append(Relationship.MARK).append(want);
-        boolean dark = Relationship.isLight(tv.getCurrentTextColor());
-        sb.setSpan(new ForegroundColorSpan(Relationship.color(st, dark)), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        sb.setSpan(new RelativeSizeSpan(0.8f), start, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        tv.setText(sb);
     }
 
     /**

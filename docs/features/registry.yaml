@@ -761,11 +761,15 @@ features:
   - profileFollowsYouLabel
   name: Relationship label on profiles
   description: UNKNOWN
-  category: misc
+  category: ui
   source: UNKNOWN
   flags:
   - profileFollowsYouLabel
   hooks:
+  - class: FollowListLabels
+    file: app/src/main/java/io/github/somilkhan/instaeclipse2/mods/ui/FollowListLabels.java
+    in_verify_inventory: true
+    target_457: UNKNOWN
   - class: FollowStatusHook
     file: app/src/main/java/io/github/somilkhan/instaeclipse2/mods/misc/FollowStatusHook.java
     in_verify_inventory: false

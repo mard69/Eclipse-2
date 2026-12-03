@@ -16,7 +16,7 @@ SNAP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "registry-457-sn
 STATUSES = {"existing", "partial", "missing", "duplicate", "incompatible", "container", "branding"}
 DECISIONS = {"keep", "improve", "replace", "port", "defer", "reject", "n/a"}
 EXTRA_TESTS = {
-    "add_follows_indicator": "RelationshipTest (4 states, 16 transitions, recycled view, WCAG), FollowsLabelMigrationTest",
+    "add_follows_indicator": "RelationshipTest (4 states, 16 transitions, recycled view, WCAG), FollowsLabelMigrationTest, UserRelationshipTest (3 model shapes), RelationshipLabelTest (recycled rows)",
     "confirm_follow": "FollowConfirmTest",
     "confirm_unfollow": "FollowConfirmTest",
     "ota_update": "ReleaseParserTest, UpdateHttpMockServerTest",

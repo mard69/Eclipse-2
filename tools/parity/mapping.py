@@ -89,7 +89,7 @@ MAP = {
  "hidden_chats_enabled": ("existing", "HideSpecificChats", "keep", ""),
 
  # Relationship / follows
- "add_follows_indicator": ("partial", "ProfileFollowsYou (profileFollowsYouLabel)", "improve", "Phase 3 done: four inline states + recycled-view fix + toast duplicate replaced; marking rows in the Following list deferred (needs follow-list row binder on 457)"),
+ "add_follows_indicator": ("existing", "ProfileFollowsYou + FollowListLabels (profileFollowsYouLabel)", "improve", "four inline states on the profile header + the same label on followers/following rows (FollowListLabels: IG row ids, relationship read off the row's user model, no DexKit); recycled-view fix; toast duplicate replaced"),
  "follow_back_tracking": ("existing", "FollowersHistory", "keep", ""),
  "recent_unfollowers": ("existing", "FollowersHistory", "keep", ""),
  "analyzer_open": ("partial", "FollowersHistory + FollowListExport", "keep", "Eclipse compares lists you scroll yourself"),

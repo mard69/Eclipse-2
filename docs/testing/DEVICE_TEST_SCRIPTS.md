@@ -51,6 +51,12 @@ Hide active status, Hide suggestions (follower lists, Home, profiles), Anonymous
 | c | Scroll a long profile up and down, open 5 profiles quickly, go back | The label never shows on the wrong profile (recycled header) | |
 | d | Follow / unfollow B from their profile | The label updates without reopening the profile | |
 | e | Upgrade from 0.9.1 with the old toast option enabled | The setting is migrated; no duplicate toast + label | |
+| f | Open your own **Followers** list | Each row whose relationship is known carries the label after the name, in the same wording and colour as the profile header | |
+| g | Open your own **Following** list and scroll fast through 100+ rows | Labels follow the right row (no label left on a recycled row), no stacked labels like "· Mutual · Mutual" | |
+| h | Open another account's followers list | Labels describe *your* relationship to each row, not theirs | |
+| i | Follow someone from inside the list, scroll away and back | The row's label changes to match | |
+| j | Switch the setting off while a list is open | The labels disappear from the rows (Instagram's own names stay intact) | |
+| k | Watch the Logs tab while opening a list | One `(IE|FollowsList) ✅ Hooked …onViewCreated` line; no per-scroll warnings | |
 
 ### 3.2 Confirm follow / unfollow / cancel request
 | # | Steps | Expected | Result |

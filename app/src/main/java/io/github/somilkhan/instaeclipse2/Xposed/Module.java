@@ -596,6 +596,9 @@ public class Module extends io.github.libxposed.api.XposedModule {
                         ModuleLog.line("(InstaEclipse | FollowsYou): ❌ Failed to hook");
                     }
 
+                    // The same label on followers / following rows (MyInsta add_follows_indicator)
+                    isolatedInstall("FollowListLabels", () -> io.github.somilkhan.instaeclipse2.mods.ui.FollowListLabels.install(dexKitBridge, hostClassLoader));
+
                     // Playback speed for feed videos + forced reel seek bar (#247)
                     try {
                         if (!skip("PlaybackSpeedHook")) new io.github.somilkhan.instaeclipse2.mods.media.PlaybackSpeedHook().install(dexKitBridge, hostClassLoader);

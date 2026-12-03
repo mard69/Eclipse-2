@@ -21,10 +21,10 @@ reviewed mapping in `tools/parity/mapping.py`. Do not edit by hand; CI runs `--c
 |---|---|
 | branding | 1 |
 | container | 32 |
-| existing | 259 |
+| existing | 260 |
 | incompatible | 3 |
 | missing | 17 |
-| partial | 46 |
+| partial | 45 |
 
 | Decision | Rows |
 |---|---|
@@ -54,7 +54,7 @@ Gate: every MyInsta item has a Decision and a Status; every deferred or rejected
 | About | `settings.about_settings` | container | Eclipse > About | n/a | n/a: menu group in Eclipse 2 | NONE | ACCOUNTED (not a feature) |
 | Accurate active status | `settings.accurate_active_status` | existing | ActiveTime (accurate_active_status) | ActiveTime: HOOKED | port: ported in 0.10.0 batch 3 (catalog switch; presence label) | FeatureCatalogTest | LOOKUP-RESOLVED (457 offline: HOOKED); DEVICE: NOT RUN (no device) |
 | Only chosen people | `settings.activity_alerts_chosen_only` | missing | - | not resolved | defer: depends on online/typing alerts | NONE | DEFERRED, blocker: depends on online/typing alerts |
-| Profile relationship indicator | `settings.add_follows_indicator` | partial | ProfileFollowsYou (profileFollowsYouLabel) | ProfileFollowsYou: HOOKED | improve: Phase 3 done: four inline states + recycled-view fix + toast duplicate replaced; marking rows in the Following list deferred (needs follow-list row binder on 457) | RelationshipTest (4 states, 16 transitions, recycled view, WCAG), FollowsLabelMigrationTest | BEHAVIOR-VERIFIED (unit tests); 457 lookup unchanged; DEVICE: NOT RUN (no device) |
+| Profile relationship indicator | `settings.add_follows_indicator` | existing | ProfileFollowsYou + FollowListLabels (profileFollowsYouLabel) | ProfileFollowsYou: HOOKED | improve: four inline states on the profile header + the same label on followers/following rows (FollowListLabels: IG row ids, relationship read off the row's user model, no DexKit); recycled-view fix; toast duplicate replaced | RelationshipTest (4 states, 16 transitions, recycled view, WCAG), FollowsLabelMigrationTest, UserRelationshipTest (3 model shapes), RelationshipLabelTest (recycled rows) | BEHAVIOR-VERIFIED (unit tests); 457 lookup unchanged; DEVICE: NOT RUN (no device) |
 | Advanced options | `settings.advanced_settings` | container | Eclipse > Developer options | n/a | n/a: menu group in Eclipse 2 | NONE | ACCOUNTED (not a feature) |
 | Allow Screenshots and Screen Recording | `settings.allow_screenshots_dms` | existing | AllowScreenshots | AllowScreenshots: HOOKED | keep | NONE FOUND | LOOKUP-RESOLVED (457 offline: HOOKED); DEVICE: NOT RUN (no device) |
 | Clear this account's data | `settings.analyzer_clear_account` | existing | AnalyzerMenu Clear this account's data | sub-option, no registry entry (verify on device) | port: mods/analyzer AnalyzerStore.clearAccount: deletes the account's snapshots, changes, keep list and log; keeps the rate limit | NONE | SOURCE; DEVICE: NOT RUN (no device) |

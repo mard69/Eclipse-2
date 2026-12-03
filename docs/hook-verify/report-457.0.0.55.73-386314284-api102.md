@@ -4,6 +4,13 @@ APK: `base.apk` — Instagram 457.0.0.55.73 (386314284), SHA-256 `1349762bcb1718
 
 This file keeps the step table and the feature status table only. The per-step hooked-method lists and logs (about 88 KB) are not committed; regenerate them with `IG_APK=<base.apk> tools/hook-verify/run.sh` (output: `tools/hook-verify/build/report.md`).
 
+Re-run 2026-12-03 on `agent/integration` after DexKit moved to on-demand opening (`utils/core/Dex`,
+243 query sites) and after the GestureHooks / MarkReadAfterReply lookups were cached: **114 steps,
+OK=107, PARTIAL=1, FAIL=1 (both harness-only), NO-HOOK=5, ERROR=0; HOOKED=95 BROKEN=1 SILENT=9** —
+status-for-status identical to this report, all 114 steps and the feature table. So the refactor
+changed no lookup result offline. Timings in the table are from the earlier run; the harness opens
+DexKit itself, so it does not measure the on-demand saving.
+
 Results hold for this exact build only; a device running another build of the same major version can resolve different classes. Offline result, not a device result.
 
 Status legend: **OK** = hooks installed and no failure lines; **PARTIAL** = some hooks installed but at least one sub-lookup logged a failure; **FAIL** = failure logged and nothing hooked; **NO-HOOK** = nothing hooked and nothing logged (usually a hook that installs lazily at runtime, or one that only hooks framework classes once an Activity exists); **ERROR** = install threw. **(harness)** = every failure line comes from the offline harness (stubbed Instagram code or mockable android.jar), not from a lookup; confirm on a device.
