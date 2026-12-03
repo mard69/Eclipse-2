@@ -223,10 +223,15 @@ tasks.register('prepareLspatchEngine') {
             args '--release', '--min-api', '28', '--lib', androidJar.absolutePath,
                     '--output', dexDir.absolutePath, engineJar.absolutePath
         }
-        def dex = new File(dexDir, 'classes.dex')
-        if (!dex.isFile()) throw new GradleException('D8 did not produce the LSPatch engine DEX.')
-        def packagedDex = new File(resources, 'lspatch-engine.dex')
-        packagedDex.bytes = dex.bytes
+        def dexFiles = dexDir.listFiles()?.findAll { it.isFile() && it.name ==~ /classes\\d*\\.dex/ }
+                ?.sort { a, b -> a.name <=> b.name }
+        if (!dexFiles || dexFiles.isEmpty()) {
+            throw new GradleException('D8 did not produce the LSPatch engine DEX.')
+        }
+        def dexAssets = new File(resources, 'lspatch-engine')
+        if (dexAssets.exists()) dexAssets.deleteDir()
+        dexAssets.mkdirs()
+        dexFiles.each { dex -> new File(dexAssets, dex.name).bytes = dex.bytes }
     }
 }
 
