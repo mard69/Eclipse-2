@@ -132,7 +132,7 @@ public final class PatchInputBundle {
     }
 
     private static String safeApkName(String entryName) throws IOException {
-        String normalized = entryName.replace('\\\\', '/');
+        String normalized = entryName.replace('\\', '/');
         int slash = normalized.lastIndexOf('/');
         String name = slash >= 0 ? normalized.substring(slash + 1) : normalized;
         if (name.isEmpty() || name.equals(".") || name.equals("..")
