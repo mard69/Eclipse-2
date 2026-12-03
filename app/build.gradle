@@ -2,6 +2,18 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// Short commit of the source this APK was built from ("unknown" outside a git checkout).
+// Shown in the first log line so a tester can tell which patch they are running.
+def gitShortSha = {
+    try {
+        def proc = ['git', 'rev-parse', '--short', 'HEAD'].execute(null, rootDir)
+        proc.waitFor()
+        proc.exitValue() == 0 ? proc.text.trim() : 'unknown'
+    } catch (ignored) {
+        'unknown'
+    }
+}()
+
 android {
     namespace 'io.github.somilkhan.instaeclipse2'
     compileSdk 34
@@ -17,6 +29,7 @@ android {
         // Single source of truth for the GitHub "owner/name" of this project.
         // Everything in code derives its links from RepoLinks, which reads this field.
         buildConfigField "String", "GITHUB_REPO", "\"somilkhan/Eclipse-2\""
+        buildConfigField "String", "GIT_SHA", "\"${gitShortSha}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

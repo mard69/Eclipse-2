@@ -185,7 +185,8 @@ public class Module extends io.github.libxposed.api.XposedModule {
         ModuleLog.line("(Eclipse 2) session start: module "
                 + io.github.somilkhan.instaeclipse2.BuildConfig.VERSION_NAME + " ("
                 + io.github.somilkhan.instaeclipse2.BuildConfig.VERSION_CODE + "), "
-                + context.getPackageName() + " " + ig);
+                + context.getPackageName() + " " + ig
+                + " build=" + io.github.somilkhan.instaeclipse2.BuildConfig.GIT_SHA);
     }
 
     /** Discovery sweep reached its end normally; this is not a persistent hook-installed flag. */
