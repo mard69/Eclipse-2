@@ -29,7 +29,6 @@ import java.util.List;
  */
 public final class LspatchEngine {
     private static final String TAG = "Eclipse2Patcher";
-    private static final String ENGINE_DEX_ASSET = "lspatch-engine.dex";
     private static final Object PATCH_LOCK = new Object();
 
     private LspatchEngine() {}
