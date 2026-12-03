@@ -66,6 +66,10 @@ public class PatchInputBundleTest {
 
         assertEquals(3, result.getApkCount());
         assertEquals("com.instagram.android.apk", result.getBaseApk().getName());
+        assertTrue(new File(result.getBaseApk().getParentFile(),
+                "split_config.arm64_v8a.apk").isFile());
+        assertTrue(new File(result.getBaseApk().getParentFile(),
+                "split_config.xxhdpi.apk").isFile());
     }
 
     @Test public void rejectsUnsupportedFileType() throws Exception {
