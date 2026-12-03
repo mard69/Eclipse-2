@@ -129,7 +129,7 @@ public final class PatchInputBundle {
         int slash = normalized.lastIndexOf('/');
         String name = slash >= 0 ? normalized.substring(slash + 1) : normalized;
         if (name.isEmpty() || name.equals(".") || name.equals("..")
-                || name.indexOf(':') >= 0 || name.indexOf('\\0') >= 0) {
+                || name.indexOf(':') >= 0 || name.indexOf(0) >= 0) {
             throw new IOException("The bundle contains an invalid APK filename.");
         }
         // ZIP bundles often nest APKs under folders. Flattening prevents path traversal.
