@@ -147,7 +147,7 @@ configurations {
 dependencies {
     // Newer D8 understands the Java 21 bytecode used by LSPatch v1.2; this does not upgrade
     // Eclipse 2's AGP/JDK toolchain.
-    lspatchD8 'com.android.tools:r8:9.2.1'
+    lspatchD8 'com.android.tools:r8:9.5.33'
 }
 
 def lspatchEngineVersion = 'v1.2'
