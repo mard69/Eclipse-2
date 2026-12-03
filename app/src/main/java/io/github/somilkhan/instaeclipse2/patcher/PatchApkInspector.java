@@ -64,6 +64,37 @@ public final class PatchApkInspector {
                 input.getApkCount(), input.getTotalBytes());
     }
 
+
+    /** Verifies that the patcher returned a complete, consistently signed Instagram output set. */
+    public static void validatePatchedOutputs(Context context, List<File> outputs,
+                                              long expectedVersionCode) throws IOException {
+        if (context == null || outputs == null || outputs.isEmpty()) {
+            throw new IOException("The patch engine did not return any APKs.");
+        }
+        String expectedSigner = null;
+        for (File apk : outputs) {
+            if (apk == null || !apk.isFile() || apk.length() == 0L) {
+                throw new IOException("A patched APK is missing or empty.");
+            }
+            PackageInfo info = readPackageInfo(context.getPackageManager(), apk);
+            if (info == null || !PatchInputBundle.TARGET_PACKAGE.equals(info.packageName)) {
+                throw new IOException("The patch engine returned an APK that is not Instagram.");
+            }
+            long version = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+            if (version != expectedVersionCode) {
+                throw new IOException("The patched APK version does not match the selected Instagram build.");
+            }
+            String signer = signerFingerprint(info);
+            if (signer == null || signer.isEmpty()) {
+                throw new IOException("Could not verify the patched APK signing certificate.");
+            }
+            if (expectedSigner == null) expectedSigner = signer;
+            else if (!expectedSigner.equals(signer)) {
+                throw new IOException("The patched APK splits do not share one signing certificate.");
+            }
+        }
+    }
+
     private static PackageInfo readPackageInfo(PackageManager packageManager, File apk)
             throws IOException {
         int flags = Build.VERSION.SDK_INT >= 28
