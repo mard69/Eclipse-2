@@ -214,24 +214,64 @@ tasks.register('prepareLspatchEngine') {
         if (!androidJar.isFile()) {
             throw new GradleException("Android platform jar not found: ${androidJar}")
         }
+        // LSPatch's release JAR is a hybrid archive: it contains prebuilt DEX shards
+        // as well as Java class files. D8 rejects a single archive containing both, so
+        // feed D8 a class-only JAR and preserve the prebuilt DEX files separately.
         def dexDir = new File(assetsDir, 'dex')
         if (dexDir.exists()) dexDir.deleteDir()
         dexDir.mkdirs()
-        javaexec {
-            classpath = configurations.lspatchD8
-            mainClass = 'com.android.tools.r8.D8'
-            args '--release', '--min-api', '28', '--lib', androidJar.absolutePath,
-                    '--output', dexDir.absolutePath, engineJar.absolutePath
+        def classJar = new File(assetsDir, 'lspatch-classes-only.jar')
+        def embeddedDex = []
+        new java.util.jar.JarFile(engineJar).withCloseable { jar ->
+            classJar.withOutputStream { fileOut ->
+                new java.util.jar.JarOutputStream(fileOut).withCloseable { out ->
+                    def entries = jar.entries()
+                    while (entries.hasMoreElements()) {
+                        def entry = entries.nextElement()
+                        if (entry.isDirectory()) continue
+                        if (entry.name ==~ 'classes\\d*\\.dex') {
+                            def dexFile = new File(dexDir, "embedded-${embeddedDex.size()}.dex")
+                            jar.getInputStream(entry).withCloseable { input ->
+                                dexFile.withOutputStream { output -> output << input }
+                            }
+                            embeddedDex.add(dexFile)
+                        } else if (entry.name.endsWith('.class')) {
+                            out.putNextEntry(new java.util.jar.JarEntry(entry.name))
+                            jar.getInputStream(entry).withCloseable { input -> input.transferTo(out) }
+                            out.closeEntry()
+                        }
+                    }
+                }
+            }
         }
-        def dexFiles = dexDir.listFiles()?.findAll { it.isFile() && it.name ==~ 'classes\\d*\\.dex' }
-                ?.sort { a, b -> a.name <=> b.name }
-        if (!dexFiles || dexFiles.isEmpty()) {
-            throw new GradleException('D8 did not produce the LSPatch engine DEX.')
+        if (classJar.length() == 0 && embeddedDex.isEmpty()) {
+            throw new GradleException('LSPatch archive contains neither Java classes nor DEX files.')
         }
+
+        if (classJar.length() > 0) {
+            javaexec {
+                classpath = configurations.lspatchD8
+                mainClass = 'com.android.tools.r8.D8'
+                args '--release', '--min-api', '28', '--lib', androidJar.absolutePath,
+                        '--output', dexDir.absolutePath, classJar.absolutePath
+            }
+        }
+        def generatedDex = dexDir.listFiles()?.findAll {
+            it.isFile() && it.name ==~ 'classes\\d*\\.dex'
+        }?.sort { a, b -> a.name <=> b.name } ?: []
+        def allDex = generatedDex + embeddedDex
+        if (allDex.isEmpty()) {
+            throw new GradleException('D8 and the LSPatch archive produced no engine DEX files.')
+        }
+
         def dexAssets = new File(resources, 'lspatch-engine')
         if (dexAssets.exists()) dexAssets.deleteDir()
         dexAssets.mkdirs()
-        dexFiles.each { dex -> new File(dexAssets, dex.name).bytes = dex.bytes }
+        allDex.eachWithIndex { dex, index ->
+            def targetName = index == 0 ? 'classes.dex' : "classes${index + 1}.dex"
+            new File(dexAssets, targetName).bytes = dex.bytes
+        }
+        classJar.delete()
     }
 }
 
