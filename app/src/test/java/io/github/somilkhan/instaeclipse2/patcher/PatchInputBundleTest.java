@@ -49,6 +49,25 @@ public class PatchInputBundleTest {
                 "split_config.xxhdpi.apk").isFile());
     }
 
+ 
+    @Test public void stagesXapkWithPackageNamedBaseApk() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "instagram.xapk");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "com.instagram.android.apk");
+            addApk(zip, "config.arm64_v8a.apk");
+            addApk(zip, "config.xxhdpi.apk");
+            zip.putNextEntry(new ZipEntry("manifest.json"));
+            zip.write("{\"package_name\":\"com.instagram.android\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.extract(
+                bundle, "instagram.xapk", temporaryFolder.newFolder("xapk-out"));
+
+        assertEquals(3, result.getApkCount());
+        assertEquals("com.instagram.android.apk", result.getBaseApk().getName());
+    }
+
     @Test public void rejectsUnsupportedFileType() throws Exception {
         File source = temporaryFolder.newFile("instagram.zip");
         try {
