@@ -1,6 +1,9 @@
 package io.github.somilkhan.instaeclipse2.patcher;
 
 import android.content.Intent;
+import android.app.PendingIntent;
+import android.content.pm.PackageInstaller;
+import android.os.Build;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
@@ -19,6 +22,7 @@ import com.google.android.material.button.MaterialButton;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
@@ -33,18 +37,42 @@ import io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView;
 public final class PatcherActivity extends AppCompatActivity {
     private static final int REQUEST_INPUT = 4101;
     private static final int REQUEST_OUTPUT = 4102;
+    private static final String ACTION_INSTALL_STATUS = "io.github.somilkhan.instaeclipse2.PATCH_INSTALL_STATUS";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private TextView status;
     private TextView details;
     private MaterialButton chooseButton;
     private MaterialButton patchButton;
     private MaterialButton exportButton;
+    private MaterialButton installButton;
     private PatchInputBundle.PatchInputSet inputSet;
     private List<File> outputs;
 
     @Override protected void onCreate(@Nullable Bundle state) {
         super.onCreate(state);
         buildScreen();
+        handleInstallResult(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleInstallResult(intent);
+    }
+
+    private void handleInstallResult(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_STATUS.equals(intent.getAction())) return;
+        int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, Integer.MIN_VALUE);
+        if (result == PackageInstaller.STATUS_SUCCESS) {
+            status.setText("Instagram patch installed successfully.");
+        } else if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirmation != null) startActivity(confirmation);
+            status.setText("Complete the installation in Android’s installer.");
+        } else if (result != Integer.MIN_VALUE) {
+            String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            status.setText("Installation failed: " + safe(detail));
+        }
     }
 
     private void buildScreen() {
@@ -104,6 +132,10 @@ public final class PatcherActivity extends AppCompatActivity {
         exportButton.setEnabled(false);
         exportButton.setOnClickListener(v -> chooseOutput());
         progressBody.addView(exportButton, marginTop(10));
+        installButton = button("Install patched Instagram", true);
+        installButton.setEnabled(false);
+        installButton.setOnClickListener(v -> installPatchedApps());
+        progressBody.addView(installButton, marginTop(10));
         page.addView(progress, marginTop(14));
     }
 
@@ -147,6 +179,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     status.setText("Verified Instagram build. Ready to patch.");
                     patchButton.setEnabled(true);
                     exportButton.setEnabled(false);
+                    installButton.setEnabled(false);
                     setBusy(false);
                 });
             } catch (Exception e) {
@@ -172,6 +205,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     outputs = patched;
                     status.setText("Patch complete. " + patched.size() + " APK file(s) are ready to export.");
                     exportButton.setEnabled(true);
+                    installButton.setEnabled(true);
                     patchButton.setText("Patch again");
                     setBusy(false);
                 });
@@ -179,6 +213,62 @@ public final class PatcherActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     status.setText("Patching failed: " + safe(e.getMessage()));
                     patchButton.setText("Retry patch");
+                    setBusy(false);
+                });
+            }
+        });
+    }
+
+    private void installPatchedApps() {
+        if (outputs == null || outputs.isEmpty()) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                && !getPackageManager().canRequestPackageInstalls()) {
+            status.setText("Allow Eclipse 2 to install unknown apps, then tap Install again.");
+            Intent settings = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(settings);
+            return;
+        }
+        setBusy(true);
+        status.setText("Preparing Android package installer…");
+        List<File> filesToInstall = outputs;
+        executor.execute(() -> {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            int sessionId = -1;
+            try {
+                PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                        PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                params.setAppPackageName(PatchInputBundle.TARGET_PACKAGE);
+                sessionId = installer.createSession(params);
+                try (PackageInstaller.Session session = installer.openSession(sessionId)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    for (File apk : filesToInstall) {
+                        try (InputStream input = new FileInputStream(apk);
+                             OutputStream output = session.openWrite(apk.getName(), 0, apk.length())) {
+                            int read;
+                            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                            session.fsync(output);
+                        }
+                    }
+                    Intent callback = new Intent(this, PatcherActivity.class)
+                            .setAction(ACTION_INSTALL_STATUS)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
+                    PendingIntent pending = PendingIntent.getActivity(this, sessionId, callback, flags);
+                    session.commit(pending.getIntentSender());
+                }
+                runOnUiThread(() -> {
+                    status.setText("Android installer started. Confirm the prompt to continue.");
+                    setBusy(false);
+                });
+            } catch (Exception e) {
+                if (sessionId >= 0) {
+                    try { installer.abandonSession(sessionId); } catch (Exception ignored) {}
+                }
+                String message = safe(e.getMessage());
+                runOnUiThread(() -> {
+                    status.setText("Could not start installation: " + message);
                     setBusy(false);
                 });
             }
@@ -247,6 +337,7 @@ public final class PatcherActivity extends AppCompatActivity {
         chooseButton.setEnabled(!busy);
         patchButton.setEnabled(!busy && inputSet != null);
         exportButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
+        installButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
     }
 
     private GlassCardView card() {
