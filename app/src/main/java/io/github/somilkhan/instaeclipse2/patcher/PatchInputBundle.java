@@ -106,8 +106,10 @@ public final class PatchInputBundle {
         }
 
         Collections.sort(apkFiles, (a, b) -> {
-            if (a.getName().equalsIgnoreCase("base.apk")) return -1;
-            if (b.getName().equalsIgnoreCase("base.apk")) return 1;
+            boolean aBase = isBaseCandidate(a);
+            boolean bBase = isBaseCandidate(b);
+            if (aBase && !bBase) return -1;
+            if (bBase && !aBase) return 1;
             return a.getName().compareToIgnoreCase(b.getName());
         });
         return new PatchInputSet(apkFiles, totalBytes);
@@ -174,10 +176,17 @@ public final class PatchInputBundle {
 
     private static boolean containsBase(List<File> files) {
         for (File file : files) {
-            String name = file.getName().toLowerCase(Locale.ROOT);
-            if (name.equals("base.apk") || name.equals("base-master.apk")) return true;
+            if (isBaseCandidate(file)) return true;
         }
         return false;
+    }
+
+    private static boolean isBaseCandidate(File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        // APKM/APKS use base.apk (or base-master.apk). XAPK commonly names its base after
+        // the package and names configuration splits config.*.apk.
+        return name.equals("base.apk") || name.equals("base-master.apk")
+                || (!name.startsWith("split_") && !name.startsWith("config."));
     }
 
     public static final class PatchInputSet {
