@@ -80,6 +80,11 @@ public class ProfileFollowsYouHook {
                     if (frag == null) for (Object a : param.args) if (a != null && a.getClass().getName().equals(FRAGMENT)) frag = a;
                     if (frag == null) return;
                     lastFragment = new java.lang.ref.WeakReference<>(frag);
+                    // The update callback usually carries the user it is updating: keep it, the
+                    // field search below found nothing on the owner's 457 device log.
+                    for (Object a : param.args) {
+                        if (IgModels.isUser(a)) { lastUser = new java.lang.ref.WeakReference<>(a); break; }
+                    }
                     apply(frag, null);
                 }
             });
@@ -140,8 +145,13 @@ public class ProfileFollowsYouHook {
     }
 
     private static boolean loggedNoState, loggedNoName;
+    private static volatile java.lang.ref.WeakReference<Object> lastUser;
+    /** Re-tries after the first miss: the profile state often arrives after the screen opens. */
+    private static final int MAX_ATTEMPTS = 4;
 
-    private static void apply(Object frag, Relationship.State known) {
+    private static void apply(Object frag, Relationship.State known) { apply(frag, known, 0); }
+
+    private static void apply(Object frag, Relationship.State known, int attempt) {
         try {
             View root = (View) frag.getClass().getMethod("getView").invoke(frag);
             if (root == null) return;
@@ -155,11 +165,15 @@ public class ProfileFollowsYouHook {
                             + (fieldOfType(frag, VIEW_MODEL) != null)
                             + " user=" + (found != null ? found.getClass().getName() : "none")
                             + " friendship=" + (found != null ? String.valueOf(UserRelationship.of(found)) : "-")
-                            + " results=" + RESULTS.size());
+                            + " results=" + RESULTS.size()
+                            + " search=" + ProfileUserFinder.lastVisits + (ProfileUserFinder.lastExhausted ? "(budget hit)" : "")
+                            + " userClass=" + IgModels.userClassName());
                 }
-                // result may still be on its way: look again shortly
-                final Object f = frag;
-                root.postDelayed(() -> { Relationship.State c = cachedResult(f); if (c != null) apply(f, c); }, 1500);
+                // Neither the model nor the network result is there yet: look again, a few times.
+                if (attempt < MAX_ATTEMPTS) {
+                    final Object f = frag;
+                    root.postDelayed(() -> apply(f, null, attempt + 1), 1500L * (attempt + 1));
+                }
                 return;
             }
             final Relationship.State fm = st;
@@ -296,7 +310,12 @@ public class ProfileFollowsYouHook {
         } catch (Throwable ignored) {
             return null;
         }
-        return ProfileUserFinder.find(frag, userClass);
+        Object found = ProfileUserFinder.find(frag, userClass);
+        if (found != null) return found;
+        // Fall back to the user the update callback handed us, for this same fragment only.
+        java.lang.ref.WeakReference<Object> lf = lastFragment;
+        java.lang.ref.WeakReference<Object> lu = lastUser;
+        return (lf != null && lf.get() == frag && lu != null) ? lu.get() : null;
     }
 
     private static Object fieldOfType(Object o, String type) throws IllegalAccessException {

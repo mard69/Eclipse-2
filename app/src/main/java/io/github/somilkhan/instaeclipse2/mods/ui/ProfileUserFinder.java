@@ -28,7 +28,11 @@ public final class ProfileUserFinder {
 
     /** Deep enough for viewModel -> state -> user on 457, shallow enough to stay cheap. */
     private static final int MAX_DEPTH = 4;
-    private static final int MAX_VISITS = 400;
+    private static final int MAX_VISITS = 1200;
+
+    /** Objects looked at by the last {@link #find} call and whether it stopped on the budget (for the log). */
+    public static volatile int lastVisits;
+    public static volatile boolean lastExhausted;
 
     private ProfileUserFinder() {}
 
@@ -39,7 +43,12 @@ public final class ProfileUserFinder {
         ArrayDeque<Object[]> queue = new ArrayDeque<>();
         queue.add(new Object[]{root, 0});
         int visits = 0;
-        while (!queue.isEmpty() && visits++ < MAX_VISITS) {
+        lastVisits = 0;
+        lastExhausted = false;
+        while (!queue.isEmpty()) {
+            if (visits >= MAX_VISITS) { lastExhausted = true; break; }
+            visits++;
+            lastVisits = visits;
             Object[] entry = queue.poll();
             Object o = entry[0];
             int depth = (int) entry[1];
@@ -49,13 +58,17 @@ public final class ProfileUserFinder {
             Object unwrapped = value(o);
             if (unwrapped != null && unwrapped != o) queue.add(new Object[]{unwrapped, depth + 1});
             for (Class<?> c = o.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                // A Fragment's own fields (host, FragmentManager, views, Activity) hold thousands of
+                // objects and never the user: walking them used up the whole budget first.
+                if (isFramework(c.getName())) continue;
                 for (Field f : c.getDeclaredFields()) {
                     if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()
                             || f.getType() == String.class || f.getType().isArray()) continue;
                     try {
                         f.setAccessible(true);
                         Object v = f.get(o);
-                        if (v != null) queue.add(new Object[]{v, depth + 1});
+                        if (v != null && !isFramework(v.getClass().getName()))
+                            queue.add(new Object[]{v, depth + 1});
                     } catch (Throwable ignored) {
                         // inaccessible field: nothing to look at here
                     }
@@ -63,6 +76,16 @@ public final class ProfileUserFinder {
             }
         }
         return null;
+    }
+
+    /**
+     * Android/JDK plumbing that cannot contain the viewed user. {@code androidx.lifecycle} is kept:
+     * LiveData and ViewModel holders are exactly where a state value lives.
+     */
+    static boolean isFramework(String n) {
+        if (n.startsWith("androidx.lifecycle.")) return false;
+        return n.startsWith("android.") || n.startsWith("androidx.") || n.startsWith("java.")
+                || n.startsWith("javax.") || n.startsWith("dalvik.") || n.startsWith("com.android.");
     }
 
     /** {@code getValue()} of a state holder (StateFlow, LiveData, Lazy), else null. */

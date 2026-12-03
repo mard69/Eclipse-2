@@ -79,4 +79,52 @@ public class ProfileUserFinderTest {
         // 5 hops to the user: beyond the budget, so it gives up instead of walking the whole heap.
         assertNull(ProfileUserFinder.find(new L1(), User.class));
     }
+
+    /** Non-framework noise with fan-out 8: tree(2) is 73 objects, tree(3) is 585. */
+    public static class N {
+        N a, b, c, d, e, f, g, h;
+        static N tree(int depth) {
+            N n = new N();
+            if (depth > 0) { n.a = tree(depth - 1); n.b = tree(depth - 1); n.c = tree(depth - 1); n.d = tree(depth - 1);
+                n.e = tree(depth - 1); n.f = tree(depth - 1); n.g = tree(depth - 1); n.h = tree(depth - 1); }
+            return n;
+        }
+    }
+
+    /** ~580 noise objects are queued ahead of the user (vm is declared last): the old 400 budget gave up. */
+    public static class WideRoot {
+        N a = N.tree(2), b = N.tree(2), c = N.tree(2), d = N.tree(2), e = N.tree(2), f = N.tree(2), g = N.tree(2), h = N.tree(2);
+        ViewModel vm = new ViewModel();
+    }
+
+    public static class Hold { User u = new User("deep"); }
+    public static class DeepState { Hold h = new Hold(); }
+    public static class DeepVm { DeepState s = new DeepState(); }
+    /** User at depth 4 behind ~4700 noise objects: more than the whole budget. */
+    public static class DeepWide {
+        N a = N.tree(3), b = N.tree(3), c = N.tree(3), d = N.tree(3), e = N.tree(3), f = N.tree(3), g = N.tree(3), h = N.tree(3);
+        DeepVm vm = new DeepVm();
+    }
+
+    @Test public void findsTheUserBehindSeveralHundredNoiseObjects() {
+        Object found = ProfileUserFinder.find(new WideRoot(), User.class);
+        assertNotNull("user must be found within the visit budget", found);
+        assertTrue("it really had to look past the old 400 budget", ProfileUserFinder.lastVisits > 400);
+        assertFalse(ProfileUserFinder.lastExhausted);
+    }
+
+    @Test public void reportsWhenTheBudgetRanOutInsteadOfSilentlyReturningNull() {
+        assertNull(ProfileUserFinder.find(new DeepWide(), User.class));
+        assertTrue("diagnostics must say the search was cut short", ProfileUserFinder.lastExhausted);
+        assertTrue(ProfileUserFinder.lastVisits > 0);
+    }
+
+    @Test public void frameworkPackagesAreNotWalkedButLifecycleHoldersAre() {
+        assertTrue(ProfileUserFinder.isFramework("androidx.fragment.app.Fragment"));
+        assertTrue(ProfileUserFinder.isFramework("android.app.Activity"));
+        assertTrue(ProfileUserFinder.isFramework("java.util.HashMap"));
+        assertFalse(ProfileUserFinder.isFramework("androidx.lifecycle.MutableLiveData"));
+        assertFalse(ProfileUserFinder.isFramework("com.instagram.profile.fragment.UserDetailViewModel"));
+        assertFalse(ProfileUserFinder.isFramework("kotlinx.coroutines.flow.StateFlowImpl"));
+    }
 }
