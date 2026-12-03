@@ -1,0 +1,299 @@
+package io.github.somilkhan.instaeclipse2.patcher;
+
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import io.github.somilkhan.instaeclipse2.R;
+import io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView;
+
+public final class PatcherActivity extends AppCompatActivity {
+    private static final int REQUEST_INPUT = 4101;
+    private static final int REQUEST_OUTPUT = 4102;
+    private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private TextView status;
+    private TextView details;
+    private MaterialButton chooseButton;
+    private MaterialButton patchButton;
+    private MaterialButton exportButton;
+    private PatchInputBundle.PatchInputSet inputSet;
+    private List<File> outputs;
+
+    @Override protected void onCreate(@Nullable Bundle state) {
+        super.onCreate(state);
+        buildScreen();
+    }
+
+    private void buildScreen() {
+        int pad = dp(20);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(20), dp(18), dp(20), dp(28));
+        scroll.addView(page);
+        setContentView(scroll);
+
+        TextView back = text("‹   Eclipse 2", 15, R.color.ie_on_surface_variant);
+        back.setPadding(0, 0, 0, dp(18));
+        back.setOnClickListener(v -> finish());
+        page.addView(back);
+
+        TextView title = text("Non-root patcher", 30, R.color.ie_on_surface);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        page.addView(title);
+        TextView intro = text("Build an Integrated Mode Instagram APK with Eclipse 2 embedded. No root or LSPatch Manager required.", 14, R.color.ie_on_surface_variant);
+        intro.setPadding(0, dp(8), 0, dp(20));
+        page.addView(intro);
+
+        GlassCardView source = card();
+        LinearLayout sourceBody = column(source, pad);
+        sourceBody.addView(text("01  ·  INSTAGRAM SOURCE", 11, R.color.ie_on_surface_variant));
+        chooseButton = button("Choose APK / APK bundle", false);
+        chooseButton.setOnClickListener(v -> chooseInput());
+        sourceBody.addView(chooseButton, matchWrap());
+        details = text("Supports .apk, .apkm, .apks and .xapk", 13, R.color.ie_on_surface_variant);
+        details.setPadding(0, dp(10), 0, 0);
+        sourceBody.addView(details);
+        page.addView(source, matchWrap());
+
+        GlassCardView warning = card();
+        LinearLayout warningBody = column(warning, pad);
+        TextView warningTitle = text("Before you continue", 16, R.color.ie_warn);
+        warningTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        warningBody.addView(warningTitle);
+        TextView warningCopy = text("LSPatch re-signs Instagram. The patched build cannot update over the official app signature. Installing it may require uninstalling the official Instagram first, which can remove local app data. Eclipse 2 will not uninstall anything for you.", 13, R.color.ie_on_surface_variant);
+        warningCopy.setPadding(0, dp(6), 0, 0);
+        warningBody.addView(warningCopy);
+        page.addView(warning, marginTop(14));
+
+        GlassCardView progress = card();
+        LinearLayout progressBody = column(progress, pad);
+        progressBody.addView(text("02  ·  PATCH", 11, R.color.ie_on_surface_variant));
+        status = text("Choose a complete Instagram APK or split bundle to begin.", 14, R.color.ie_on_surface);
+        status.setPadding(0, dp(8), 0, dp(12));
+        progressBody.addView(status);
+        patchButton = button("Patch with Eclipse 2", true);
+        patchButton.setEnabled(false);
+        patchButton.setOnClickListener(v -> runPatch());
+        progressBody.addView(patchButton, matchWrap());
+        exportButton = button("Export patched bundle", false);
+        exportButton.setEnabled(false);
+        exportButton.setOnClickListener(v -> chooseOutput());
+        progressBody.addView(exportButton, marginTop(10));
+        page.addView(progress, marginTop(14));
+    }
+
+    private void chooseInput() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/vnd.android.package-archive", "application/zip", "application/octet-stream"});
+        startActivityForResult(intent, REQUEST_INPUT);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (requestCode == REQUEST_INPUT) stageInput(uri);
+        else if (requestCode == REQUEST_OUTPUT) exportBundle(uri);
+    }
+
+    private void stageInput(Uri uri) {
+        setBusy(true);
+        status.setText("Copying and validating selected APKs…");
+        executor.execute(() -> {
+            try {
+                String name = displayName(uri);
+                File source = new File(getCacheDir(), "patch-source-" + System.nanoTime() + suffix(name));
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(source)) {
+                    if (in == null) throw new java.io.IOException("Could not open the selected file.");
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                }
+                File workspace = new File(getCacheDir(), "patch-input");
+                PatchInputBundle.PatchInputSet staged = PatchInputBundle.extract(source, name, workspace);
+                PatchApkInspector.Inspection inspection = PatchApkInspector.inspect(this, staged);
+                runOnUiThread(() -> {
+                    inputSet = staged;
+                    outputs = null;
+                    details.setText(name + "  ·  " + inspection.getApkCount() + " APK(s)  ·  Instagram " + safe(inspection.getVersionName()));
+                    status.setText("Verified Instagram build. Ready to patch.");
+                    patchButton.setEnabled(true);
+                    exportButton.setEnabled(false);
+                    setBusy(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("Could not use this file: " + safe(e.getMessage()));
+                    setBusy(false);
+                });
+            }
+        });
+    }
+
+    private void runPatch() {
+        if (inputSet == null) return;
+        setBusy(true);
+        patchButton.setText("Patching…");
+        status.setText("Preparing isolated LSPatch engine…");
+        executor.execute(() -> {
+            try {
+                File outputDir = new File(getCacheDir(), "patch-output");
+                List<File> patched = LspatchEngine.patch(this, inputSet, outputDir,
+                        line -> runOnUiThread(() -> status.setText(line)));
+                runOnUiThread(() -> {
+                    outputs = patched;
+                    status.setText("Patch complete. " + patched.size() + " APK file(s) are ready to export.");
+                    exportButton.setEnabled(true);
+                    patchButton.setText("Patch again");
+                    setBusy(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("Patching failed: " + safe(e.getMessage()));
+                    patchButton.setText("Retry patch");
+                    setBusy(false);
+                });
+            }
+        });
+    }
+
+    private void chooseOutput() {
+        if (outputs == null || outputs.isEmpty()) return;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, "Eclipse2-Instagram-patched.zip");
+        startActivityForResult(intent, REQUEST_OUTPUT);
+    }
+
+    private void exportBundle(Uri uri) {
+        List<File> result = outputs;
+        if (result == null || result.isEmpty()) return;
+        setBusy(true);
+        status.setText("Exporting patched APK bundle…");
+        executor.execute(() -> {
+            try (OutputStream raw = getContentResolver().openOutputStream(uri);
+                 ZipOutputStream zip = new ZipOutputStream(raw)) {
+                if (raw == null) throw new java.io.IOException("Could not create the export file.");
+                byte[] buffer = new byte[64 * 1024];
+                for (File file : result) {
+                    zip.putNextEntry(new ZipEntry(file.getName()));
+                    try (InputStream in = new java.io.FileInputStream(file)) {
+                        int read;
+                        while ((read = in.read(buffer)) != -1) zip.write(buffer, 0, read);
+                    }
+                    zip.closeEntry();
+                }
+                zip.finish();
+                runOnUiThread(() -> {
+                    status.setText("Export complete. Install the APK set with a compatible split-APK installer.");
+                    setBusy(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("Export failed: " + safe(e.getMessage()));
+                    setBusy(false);
+                });
+            }
+        });
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                int index = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (index >= 0) return c.getString(index);
+            }
+        } catch (Exception ignored) {}
+        String tail = uri.getLastPathSegment();
+        return tail == null ? "instagram.apk" : tail;
+    }
+
+    private static String suffix(String name) {
+        int dot = name.lastIndexOf('.');
+        return dot < 0 ? ".bin" : name.substring(dot);
+    }
+    private static String safe(String value) { return value == null || value.trim().isEmpty() ? "Unknown error" : value; }
+
+    private void setBusy(boolean busy) {
+        chooseButton.setEnabled(!busy);
+        patchButton.setEnabled(!busy && inputSet != null);
+        exportButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
+    }
+
+    private GlassCardView card() {
+        GlassCardView card = new GlassCardView(this);
+        card.setRadius(dp(18));
+        card.setCardBackgroundColor(getColor(R.color.ie_glass_fill));
+        card.setStrokeColor(getColor(R.color.ie_glass_outline));
+        card.setStrokeWidth(dp(1));
+        card.setCardElevation(0);
+        return card;
+    }
+    private LinearLayout column(GlassCardView card, int padding) {
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(padding, padding, padding, padding);
+        card.addView(body);
+        return body;
+    }
+    private TextView text(String value, int size, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(getColor(color));
+        return view;
+    }
+    private MaterialButton button(String label, boolean primary) {
+        MaterialButton button = new MaterialButton(this);
+        button.setText(label);
+        button.setTextSize(14);
+        button.setCornerRadius(dp(14));
+        button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                getColor(primary ? R.color.ie_primary : R.color.ie_glass_fill_raised)));
+        button.setTextColor(getColor(primary ? android.R.color.white : R.color.ie_on_surface));
+        return button;
+    }
+    private LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(-1, -2);
+    }
+    private LinearLayout.LayoutParams marginTop(int top) {
+        LinearLayout.LayoutParams lp = matchWrap();
+        lp.topMargin = dp(top);
+        return lp;
+    }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        executor.shutdownNow();
+    }
+}
