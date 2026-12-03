@@ -870,4 +870,8 @@ Stay on this screen until it finishes.</string>
     <string name="cat_glass_opacity_s">Lower values let more of the blurred screen show through</string>
     <string name="cat_glass_blur_radius">Blur strength</string>
     <string name="cat_glass_blur_radius_s">Blur radius of the screen behind Eclipse sheets, in dp</string>
+    <!-- Integrated non-root patcher -->
+    <string name="patcher_section">NON-ROOT INSTALLATION</string>
+    <string name="patcher_card_title">Instagram patcher</string>
+    <string name="patcher_card_subtitle">Build an Eclipse 2 APK without root or a separate manager</string>
 </resources>
