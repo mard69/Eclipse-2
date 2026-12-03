@@ -14,6 +14,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Force "Upload at highest quality" always on.
@@ -37,22 +38,29 @@ public class MaxUploadQualityHook {
 
     public void install(DexKitBridge bridge, ClassLoader classLoader) {
         try {
-            List<MethodData> results = Dex.kit().findMethod(FindMethod.create()
-                    .matcher(MethodMatcher.create()
-                            .usingEqStrings(List.of(PREF_KEY))
-                            .returnType("boolean")
-                            .paramCount(1)));
-            if (results.isEmpty()) {
-                // 457+: the key lives in a shared string table (X.0000.A00(I)String); the getter
-                // loads it by index (X.0BWS.A00(X.02nf)Z on 457.0.0.55.73).
-                results = StringTables.findMethodUsingStrings(bridge,
-                        m -> m.returnType("boolean").paramCount(1), PREF_KEY);
-            }
+            List<java.lang.reflect.Method> results = DexKitCache.methods("MaxUploadQuality_Getters", classLoader, () -> {
+                List<MethodData> found = Dex.kit().findMethod(FindMethod.create()
+                        .matcher(MethodMatcher.create()
+                                .usingEqStrings(List.of(PREF_KEY))
+                                .returnType("boolean")
+                                .paramCount(1)));
+                if (found.isEmpty()) {
+                    // 457+: the key lives in a shared string table (X.0000.A00(I)String); the getter
+                    // loads it by index (X.0BWS.A00(X.02nf)Z on 457.0.0.55.73).
+                    found = StringTables.findMethodUsingStrings(bridge,
+                            m -> m.returnType("boolean").paramCount(1), PREF_KEY);
+                }
+                List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
+                for (MethodData md : found) {
+                    try { out.add(md.getMethodInstance(classLoader)); } catch (Throwable ignored) { }
+                }
+                return out;
+            });
 
             int n = 0;
-            for (MethodData md : results) {
+            for (java.lang.reflect.Method target : results) {
                 try {
-                    XposedBridge.hookMethod(md.getMethodInstance(classLoader), new XC_MethodHook() {
+                    XposedBridge.hookMethod(target, new XC_MethodHook() {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) {
                             io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);

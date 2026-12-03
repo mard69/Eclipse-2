@@ -31,6 +31,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Download voice messages from the DM long-press menu (#223).
@@ -74,22 +75,43 @@ public class VoiceMessageDownloadHook {
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
             audioInfoClass = cl.loadClass(AUDIO_INFO);
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("audio_src_expiration_timestamp_us", "waveform_sampling_frequency_hz")
-                    .returnType("java.util.Map")))) {
-                Method m = md.getMethodInstance(cl);
-                if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 1
-                        && m.getParameterTypes()[0] == audioInfoClass) { audioMapper = m; break; }
-            }
+            audioMapper = DexKitCache.method("Voice_AudioMapper", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("audio_src_expiration_timestamp_us", "waveform_sampling_frequency_hz")
+                        .returnType("java.util.Map")))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(m.getModifiers()) && m.getParameterCount() == 1
+                            && m.getParameterTypes()[0] == audioInfoClass) return m;
+                }
+                return null;
+            });
 
-            // message lookup → remember the long-pressed message
+            // message lookup → remember the long-pressed message.
+            // Same anchor and same class as EditHistoryHook: one shared cache key, one lookup.
+            messageClass = DexKitCache.type("Direct_MessageClass", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings(": null_direct_message")))) {
+                    return md.getMethodInstance(cl).getReturnType();
+                }
+                return null;
+            });
             int lookups = 0;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings(": null_direct_message")))) {
-                Class<?> owner = md.getMethodInstance(cl).getDeclaringClass();
-                messageClass = md.getMethodInstance(cl).getReturnType();
-                for (Method m : owner.getDeclaredMethods()) {
-                    if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != messageClass) continue;
+            for (Method target : DexKitCache.methods("Voice_MessageLookups", cl, () -> {
+                List<Method> out = new ArrayList<>();
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings(": null_direct_message")))) {
+                    Class<?> owner = md.getMethodInstance(cl).getDeclaringClass();
+                    Class<?> returns = md.getMethodInstance(cl).getReturnType();
+                    for (Method m : owner.getDeclaredMethods()) {
+                        if (!Modifier.isStatic(m.getModifiers()) || m.getReturnType() != returns) continue;
+                        out.add(m);
+                    }
+                    break;
+                }
+                return out;
+            })) {
+                {
+                    Method m = target;
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override
                         protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
@@ -103,7 +125,6 @@ public class VoiceMessageDownloadHook {
                     });
                     lookups++;
                 }
-                break;
             }
 
             // menu factory → add our row for voice messages
@@ -181,9 +202,14 @@ public class VoiceMessageDownloadHook {
 
             // tap dispatcher
             int dispatchers = 0;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("DirectReportDailyPromptInteractor.reportDailyPrompt")))) {
-                Method m = md.getMethodInstance(cl);
+            for (Method m : DexKitCache.methods("Voice_TapDispatchers", cl, () -> {
+                List<Method> out = new ArrayList<>();
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("DirectReportDailyPromptInteractor.reportDailyPrompt")))) {
+                    out.add(md.getMethodInstance(cl));
+                }
+                return out;
+            })) {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
@@ -237,10 +263,15 @@ public class VoiceMessageDownloadHook {
             }
             // Row taps of the long-press menu go through the static method of the menu controller
             // that takes a LongPressActionData (MessageActionsController.A02 on 452).
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .paramTypes(ACTION_DATA, null, "java.lang.String")))) {
-                Method m = md.getMethodInstance(cl);
-                if (!Modifier.isStatic(m.getModifiers())) continue;
+            for (Method m : DexKitCache.methods("Voice_RowTaps", cl, () -> {
+                List<Method> out = new ArrayList<>();
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .paramTypes(ACTION_DATA, null, "java.lang.String")))) {
+                    Method found = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(found.getModifiers())) out.add(found);
+                }
+                return out;
+            })) {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
@@ -272,11 +303,17 @@ public class VoiceMessageDownloadHook {
             // "Action selected" listeners: (ActionEnum, String) -> void, e.g. X.0lMj.E5t on 452.
             if (ctor != null) {
                 String actionEnum = ctor.getParameterTypes()[2].getName();
-                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .paramTypes(actionEnum, "java.lang.String").returnType("void")))) {
-                    Method m;
-                    try { m = md.getMethodInstance(cl); } catch (Throwable t) { continue; }
-                    if (Modifier.isStatic(m.getModifiers()) || Modifier.isAbstract(m.getModifiers())) continue;
+                for (Method m : DexKitCache.methods("Voice_ActionListeners", cl, () -> {
+                    List<Method> out = new ArrayList<>();
+                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                            .paramTypes(actionEnum, "java.lang.String").returnType("void")))) {
+                        Method found;
+                        try { found = md.getMethodInstance(cl); } catch (Throwable t) { continue; }
+                        if (Modifier.isStatic(found.getModifiers()) || Modifier.isAbstract(found.getModifiers())) continue;
+                        out.add(found);
+                    }
+                    return out;
+                })) {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
@@ -327,14 +364,19 @@ public class VoiceMessageDownloadHook {
                     final Field lf = labelField;
                     String desc = "L" + ACTION_DATA.replace('.', '/') + ";->" + lf.getName() + ":Ljava/lang/String;";
                     Class<?> fn1 = cl.loadClass("kotlin.jvm.functions.Function1");
-                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                            .addUsingField(desc)))) {
-                        if (!md.isMethod()) continue;
-                        Method m;
-                        try { m = md.getMethodInstance(cl); } catch (Throwable t) { continue; }
-                        boolean takesFn = false;
-                        for (Class<?> pt : m.getParameterTypes()) if (pt == fn1) takesFn = true;
-                        if (!takesFn) continue;
+                    for (Method m : DexKitCache.methods("Voice_RowBuilders", cl, () -> {
+                        List<Method> out = new ArrayList<>();
+                        for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                                .addUsingField(desc)))) {
+                            if (!md.isMethod()) continue;
+                            Method found;
+                            try { found = md.getMethodInstance(cl); } catch (Throwable t) { continue; }
+                            boolean takesFn = false;
+                            for (Class<?> pt : found.getParameterTypes()) if (pt == fn1) takesFn = true;
+                            if (takesFn) out.add(found);
+                        }
+                        return out;
+                    })) {
                         XposedBridge.hookMethod(m, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);

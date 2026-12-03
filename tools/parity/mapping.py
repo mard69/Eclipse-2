@@ -89,7 +89,7 @@ MAP = {
  "hidden_chats_enabled": ("existing", "HideSpecificChats", "keep", ""),
 
  # Relationship / follows
- "add_follows_indicator": ("existing", "ProfileFollowsYou + FollowListLabels (profileFollowsYouLabel)", "improve", "four inline states on the profile header + the same label on followers/following rows (FollowListLabels: IG row ids, relationship read off the row's user model, no DexKit); recycled-view fix; toast duplicate replaced"),
+ "add_follows_indicator": ("existing", "ProfileFollowsYou + FollowListLabels (profileFollowsYouLabel)", "improve", "four inline states on the profile header, and Following-list rows that do not follow back are marked, which is MyInsta's own scope for the setting (FollowListLabels: IG row ids, relationship read off the row's user model, no DexKit). 457 fix: the viewed User is found by a bounded search from the fragment (ProfileUserFinder) because 457's UserDetailViewModel has no field of the User type, which is why the label never appeared on the owner's device. NONE now reads 'You don't follow each other' (it means neither direction)"),
  "follow_back_tracking": ("existing", "FollowersHistory", "keep", ""),
  "recent_unfollowers": ("existing", "FollowersHistory", "keep", ""),
  "analyzer_open": ("partial", "FollowersHistory + FollowListExport", "keep", "Eclipse compares lists you scroll yourself"),

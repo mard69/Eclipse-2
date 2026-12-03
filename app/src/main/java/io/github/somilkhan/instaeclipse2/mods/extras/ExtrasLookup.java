@@ -27,26 +27,18 @@ final class ExtrasLookup {
 
     private ExtrasLookup() {}
 
-    /** Cached method for {@code key}; runs {@code finder} on a cache miss. Null when not found. */
+    /**
+     * Cached method for {@code key}; runs {@code finder} on a cache miss, and remembers a miss.
+     * Thin wrapper over {@link DexKitCache#method} (one copy of that logic), kept because the
+     * Extras hooks swallow a throwing lookup rather than letting it reach their caller.
+     */
     static Method method(String key, ClassLoader cl, Finder finder) {
-        if (DexKitCache.isCacheValid()) {
-            Method cached = DexKitCache.loadMethod(key, cl);
-            if (cached != null) return cached;
-            if ("missing".equals(DexKitCache.loadString(key))) return null;
-        }
-        Method m = null;
         try {
-            m = finder.find();
+            return DexKitCache.method(key, cl, finder::find);
         } catch (Throwable t) {
             ModuleLog.line("(InstaEclipse | Extras): " + key + " lookup failed: " + t);
+            return null;
         }
-        if (m != null) {
-            DexKitCache.saveMethod(key, m);
-        } else {
-            DexKitCache.saveString(key, "missing");
-            ModuleLog.line("(InstaEclipse | Extras): " + key + " not found in this Instagram version");
-        }
-        return m;
     }
 
     /**

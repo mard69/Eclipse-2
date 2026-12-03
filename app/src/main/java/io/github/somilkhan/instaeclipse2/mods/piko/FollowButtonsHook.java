@@ -13,6 +13,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -26,6 +27,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.ui.ResIds;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Hides the Follow button on stories and next to the author on Reels (Piko's "Hide follow
@@ -60,27 +62,39 @@ public class FollowButtonsHook {
 
     public void installStories(DexKitBridge bridge) {
         try {
-            Method bind = null, name = null;
-            int nb = 0, nn = 0;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .returnType("void").paramCount(1).usingStrings("StoryLegacyViewComponent.")))) {
-                Method m = md.getMethodInstance(Module.hostClassLoader);
-                if (Modifier.isStatic(m.getModifiers()) || m.getParameterTypes()[0] != Object.class) continue;
-                bind = m;
-                nb++;
-            }
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .returnType("java.lang.String").paramCount(0).usingStrings(STORY_COMPONENT)))) {
-                Method m = md.getMethodInstance(Module.hostClassLoader);
-                if (Modifier.isStatic(m.getModifiers())) continue;
-                name = m;
-                nn++;
-            }
-            Method baseName = nb == 1 && nn == 1 ? baseNameGetter(bind.getDeclaringClass(), name) : null;
+            ClassLoader cl = Module.hostClassLoader;
+            // [bind, name]: cached as a pair, since the pair is only valid when each lookup
+            // matched exactly once.
+            List<Method> pair = DexKitCache.methods("FollowButtons_StoryPair", cl, () -> {
+                Method bindHit = null, nameHit = null;
+                int nb = 0, nn = 0;
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .returnType("void").paramCount(1).usingStrings("StoryLegacyViewComponent.")))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(m.getModifiers()) || m.getParameterTypes()[0] != Object.class) continue;
+                    bindHit = m;
+                    nb++;
+                }
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .returnType("java.lang.String").paramCount(0).usingStrings(STORY_COMPONENT)))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(m.getModifiers())) continue;
+                    nameHit = m;
+                    nn++;
+                }
+                if (nb != 1 || nn != 1) {
+                    ModuleLog.line(TAG + "❌ story component base not found (bind=" + nb + ", name=" + nn
+                            + (bindHit != null && nameHit != null ? ", bind in " + bindHit.getDeclaringClass().getName()
+                            + ", name in " + nameHit.getDeclaringClass().getName() : "") + ")");
+                    return List.of();
+                }
+                return List.of(bindHit, nameHit);
+            });
+            if (pair.size() != 2) return;
+            Method bind = pair.get(0);
+            Method baseName = baseNameGetter(bind.getDeclaringClass(), pair.get(1));
             if (baseName == null) {
-                ModuleLog.line(TAG + "❌ story component base not found (bind=" + nb + ", name=" + nn
-                        + (bind != null && name != null ? ", bind in " + bind.getDeclaringClass().getName()
-                        + ", name in " + name.getDeclaringClass().getName() : "") + ")");
+                ModuleLog.line(TAG + "❌ story component base getter not found on " + bind.getDeclaringClass().getName());
                 return;
             }
             baseName.setAccessible(true);

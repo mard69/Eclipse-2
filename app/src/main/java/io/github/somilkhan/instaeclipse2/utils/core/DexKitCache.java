@@ -166,14 +166,31 @@ public class DexKitCache {
         throw (E) t;
     }
 
+    /** A lookup that found nothing is remembered under this suffix, not re-run every launch. */
+    private static final String MISS = "#miss";
+
+    private static boolean missed(String key) {
+        return isCacheValid() && "1".equals(loadString(key + MISS));
+    }
+
+    /**
+     * A miss is deterministic for a given APK (DexKit reads the APK, not loaded classes), so a
+     * feature this Instagram build does not have must not cost a dex scan on every launch.
+     */
+    private static void rememberMiss(String key) {
+        saveString(key + MISS, "1");
+        ModuleLog.line("(DexKitCache) " + key + " not found in this Instagram version");
+    }
+
     /** Cached single-method lookup. Returns null when the lookup finds nothing. */
     public static Method method(String key, ClassLoader loader, Lookup<Method> find) {
         if (isCacheValid()) {
             Method cached = loadMethod(key, loader);
             if (cached != null) return cached;
+            if (missed(key)) return null;
         }
         Method found = resolve(find);
-        if (found != null) saveMethod(key, found);
+        if (found != null) saveMethod(key, found); else rememberMiss(key);
         return found;
     }
 
@@ -182,10 +199,11 @@ public class DexKitCache {
         if (isCacheValid()) {
             List<Method> cached = loadMethods(key, loader);
             if (cached != null && !cached.isEmpty()) return cached;
+            if (missed(key)) return new ArrayList<>();
         }
         List<Method> found = resolve(find);
         if (found == null) found = new ArrayList<>();
-        if (!found.isEmpty()) saveMethods(key, found);
+        if (!found.isEmpty()) saveMethods(key, found); else rememberMiss(key);
         return found;
     }
 
@@ -199,10 +217,12 @@ public class DexKitCache {
                 } catch (Throwable ignored) {
                     // stale name (Instagram changed): fall through to the lookup
                 }
+            } else if (missed(key)) {
+                return null;
             }
         }
         Class<?> found = resolve(find);
-        if (found != null) saveString(key, found.getName());
+        if (found != null) saveString(key, found.getName()); else rememberMiss(key);
         return found;
     }
 

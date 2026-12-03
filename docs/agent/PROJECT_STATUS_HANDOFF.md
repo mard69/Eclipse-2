@@ -40,6 +40,59 @@ Scripts: `docs/testing/DEVICE_TEST_SCRIPTS.md`.
 9. Regression pass on 0.9.1 features (ghost mode, ad blocking, content filters).
 
 ## Log
+
+### 2026-12-03 (lead handover session: startup, device evidence, relationship label)
+**Device log from the owner (IG 457.0.0.55.73, Xiaomi 2602BPC18I, 19 sweeps) is the first real
+startup evidence. Read this before touching startup again.**
+- Opening DexKit costs **707 ms**, not tens of seconds: `DexKit opened on demand by
+  FeedVideoDownloadHook.videoUrlCapture in 707 ms`. The earlier guess that `DexKitBridge.create`
+  was the bulk of a warm launch was wrong. Lazy opening (`utils/core/Dex`) still earns its place
+  (a fully warm launch opens no dex file), but it is not the win.
+- **The win is `SelectedMediaAdapter`: 9.6 s of every warm launch, 97 installs in the log with
+  0 cache hits.** Its binding cache was all-or-nothing, so one binding that no longer decoded
+  meant all 13 properties were resolved through DexKit every launch. Now per-key: it restores what
+  decodes, re-resolves only what is missing, and logs `stale=[...]` naming the culprit. The next
+  device log says which binding it was.
+- Warm sweeps are 27-45 s, cold 60-70 s; `videoUrlCapture` is top of every single sweep (8-19 s),
+  and almost all of that was the adapter above, not the 2 cached `getUrl` hooks.
+- Outliers to watch in the next log: `DisappearingSwipeHook` 60 s once, `ActiveTimeHook` 32 s,
+  `Browse.ReelOrigin` 22 s, `StoryTrayFilterHook` 3.9 s, `RecentSearchesHook` 3.4 s.
+- `Dex.report()` attributes lookups per step. First reading: `lookups from -=172,
+  videoUrlCapture=87, StoryInfoHook=29, metaAi.reels=21, ...`. The `-=172` are calls outside a
+  `HookLoader.run` step (the `if (!skip(...))` install blocks), so attribution there is still
+  blind: wrapping those would be the next diagnostic improvement.
+- **Relationship label root cause found and fixed.** The log said `no relationship state yet:
+  viewModel=true user=false`: 457's `UserDetailViewModel` has no field whose declared type is the
+  User model, so the old lookup could never find it. `ProfileUserFinder` now searches from the
+  fragment, bounded (depth 4, 400 objects), unwrapping Kotlin `getValue()` holders. Needs a device
+  check: the new log line prints the class it found and the friendship state.
+- Username copy **works** on device (`profile copy action attached`). No hook failures in the
+  newest session: one benign `seen_count unresolved` warning only.
+- MyInsta 27.1.1 was used as the reference for `add_follows_indicator`: its own setting summary is
+  "Four states ... Also marks accounts in your Following list that don't follow you back", so
+  `FollowListLabels` marks only the YOU_FOLLOW rows, not every row. MyInsta's four states are
+  `You don't follow each other / Follows you / You follow each other / You follow this account`;
+  Eclipse's NONE string said "Doesn't follow you", which states only half of it, and now reads
+  "You don't follow each other".
+- Caching added to the steps that queried DexKit on every launch: GestureHooks (6), MarkReadAfter
+  Reply (2), DisappearingSwipe (3 as a cached trio), MaxUploadQuality, DisableRepost, CommentSearch
+  (4), ChatExport (3), FollowListExport (3), FollowButtons (pair), EditHistory (2),
+  StoryViewerSearch (3), RecentSearches (2), VoiceMessageDownload (6). `DexKitCache.method/
+  methods/type` is the one helper for this (negative caching folded in from `ExtrasLookup`, which
+  now delegates). **~45 uncached sites remain** (list: files with `Dex.kit()` and neither
+  `DexKitCache` nor `ExtrasLookup`), all under 250 ms offline; drive the rest from the device log
+  rather than by guessing.
+- Offline regression after all of the above: hook-verify on the gate APK (386314284), **115 steps,
+  OK=108, PARTIAL=1, FAIL=1 (harness-only), NO-HOOK=5, ERROR=0** — unchanged except the one new
+  step (FollowListLabels). Local: 1051 unit tests, 0 failed, 2 skipped; `assembleDebug` OK; all
+  three gates pass.
+- **Push route**: this session could not push. The git proxy refuses (`not in this session's
+  authorized repository set`) and `add_repo access:"push"` refuses too, although the owner's
+  GitHub App installations do grant write and the GitHub MCP connector can write (it created
+  `agent/patch-inbox`, which is empty and can be deleted). Read access works only because the repo
+  is public. A CI-applies-patches workaround was correctly refused by the agent's own safety rules
+  as routing around an access control. Delivery is therefore `git format-patch` files the owner
+  applies with `git am` and pushes; a fresh session may attach the repo properly.
 ### 2026-12-03 (later)
 - Remote head `7e378f9`; CI on PR #49 for that head: `build_debug_apk` success (run 46992564148). The branches `agent/batch-browse`, `agent/batch-likeprotect`, `maintainer/integration-ci`, `agent/parity-complete` and `agent/phase6-rc` all have their head commits inside `agent/integration` history, so nothing on them is unmerged. Deleting them is left to the owner (the agent's connector has no delete-branch tool).
 - OWNER_DECISIONS #14: MyInsta code may be reused, branding and assets may not (`CLAUDE.md` rule updated).

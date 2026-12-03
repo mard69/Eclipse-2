@@ -21,8 +21,14 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 
 /**
- * The same four-state relationship label, on the rows of a followers / following list — the half of
- * MyInsta's {@code add_follows_indicator} that the profile header does not cover.
+ * Marks the accounts in a Following list that do not follow you back — the half of MyInsta's
+ * {@code add_follows_indicator} that the profile header does not cover.
+ *
+ * <p>Scope is MyInsta's, not "every row": its own description of the setting is "Four states ...
+ * Also marks accounts in your Following list that don't follow you back", so only the
+ * {@link Relationship.State#YOU_FOLLOW} rows get a label. That keeps a Followers list clean (every
+ * row there follows you, so a label on each would say nothing) and, because YOU_FOLLOW means "you
+ * follow them, they don't follow back", it restricts itself to Following lists on its own.
  *
  * <p>No DexKit: the list fragment is the one {@link FollowListExportHook} already resolves, the row
  * views are found by Instagram's own resource ids, and each row's relationship is read off the user
@@ -110,9 +116,12 @@ public final class FollowListLabels {
             Object user = users.get(nameView.getText().toString().trim());
             if (user == null) continue;
             Relationship.State st = UserRelationship.of(user);
-            if (st == null) continue;
             TextView target = firstTextWithContent(ctx, row, TARGET_IDS);
-            RelationshipLabel.apply(target != null ? target : nameView, st);
+            TextView on = target != null ? target : nameView;
+            // Only "you follow them, they don't follow back" is worth a row label; anything else
+            // (including a row whose state changed since it was marked) loses the label.
+            if (st == Relationship.State.YOU_FOLLOW) RelationshipLabel.apply(on, st);
+            else RelationshipLabel.clear(on);
         }
     }
 

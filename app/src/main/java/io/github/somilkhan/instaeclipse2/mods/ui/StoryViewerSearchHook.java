@@ -34,6 +34,7 @@ import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.users.UserUtils;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Search your story's viewers (Instagram Plus–style, our own implementation; no Plus check is
@@ -57,17 +58,20 @@ public class StoryViewerSearchHook {
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
-            Class<?> adapter = null;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("search_result_rendered")))) {
-                adapter = cl.loadClass(md.getClassName());
-                break;
-            }
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("XDTViewerFeedbackDict")))) {
-                recordClass = cl.loadClass(md.getClassName());
-                break;
-            }
+            Class<?> adapter = DexKitCache.type("StoryViewerSearch_Adapter", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("search_result_rendered")))) {
+                    return cl.loadClass(md.getClassName());
+                }
+                return null;
+            });
+            recordClass = DexKitCache.type("StoryViewerSearch_Record", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("XDTViewerFeedbackDict")))) {
+                    return cl.loadClass(md.getClassName());
+                }
+                return null;
+            });
             if (adapter == null) { ModuleLog.line(TAG + "❌ viewer adapter not found"); return; }
             Method build = null;
             for (Method m : adapter.getDeclaredMethods()) {
@@ -75,12 +79,15 @@ public class StoryViewerSearchHook {
                 if (m.getReturnType() == void.class && p.length == 4 && p[0] == List.class
                         && p[1] == boolean.class && p[2] == boolean.class && p[3] == boolean.class) build = m;
             }
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .declaredClass(adapter.getName()).paramCount(0).returnType("void")
-                    .usingStrings("dismissed_reel_viewers_list_megaphone")))) {
-                rebuild = md.getMethodInstance(cl);
-                break;
-            }
+            final String adapterName = adapter.getName();
+            rebuild = DexKitCache.method("StoryViewerSearch_Rebuild", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .declaredClass(adapterName).paramCount(0).returnType("void")
+                        .usingStrings("dismissed_reel_viewers_list_megaphone")))) {
+                    return md.getMethodInstance(cl);
+                }
+                return null;
+            });
             if (build == null) { ModuleLog.line(TAG + "❌ row builder not found"); return; }
             build.setAccessible(true);
             if (rebuild != null) rebuild.setAccessible(true);

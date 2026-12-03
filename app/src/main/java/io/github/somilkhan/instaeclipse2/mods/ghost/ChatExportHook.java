@@ -59,6 +59,7 @@ import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.users.UserUtils;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Export a DM chat to an HTML file (#225): header button in the open chat.
@@ -86,12 +87,13 @@ public class ChatExportHook {
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
-            Class<?> store = null;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("getUnseenMessageCount directMessage is null")))) {
-                store = cl.loadClass(md.getClassName());
-                break;
-            }
+            Class<?> store = DexKitCache.type("ChatExport_Store", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("getUnseenMessageCount directMessage is null")))) {
+                    return cl.loadClass(md.getClassName());
+                }
+                return null;
+            });
             if (store == null) { ModuleLog.line(TAG + "❌ message store not found"); return; }
             for (Method m : store.getDeclaredMethods()) {
                 Class<?>[] p = m.getParameterTypes();
@@ -103,24 +105,29 @@ public class ChatExportHook {
                     protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method); STORES.put(param.thisObject, Boolean.TRUE); }
                 });
             }
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("timestamp_in_micro", "client_context").returnType("void").paramCount(2)))) {
-                Method m = md.getMethodInstance(cl);
-                if (Modifier.isStatic(m.getModifiers())) { serializer = m; break; }
-            }
+            serializer = DexKitCache.method("ChatExport_Serializer", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("timestamp_in_micro", "client_context").returnType("void").paramCount(2)))) {
+                    Method m = md.getMethodInstance(cl);
+                    if (Modifier.isStatic(m.getModifiers())) return m;
+                }
+                return null;
+            });
             if (serializer != null) {
                 Class<?> gen = serializer.getParameterTypes()[0];
-                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .paramTypes("java.io.Writer").returnType(gen.getName())))) {
-                    Method m = md.getMethodInstance(cl);
-                    if (Modifier.isStatic(m.getModifiers())) continue;
-                    try {
-                        m.getDeclaringClass().getConstructor();
-                        factoryWriterMethod = m;
-                        factoryClass = m.getDeclaringClass();
-                        break;
-                    } catch (NoSuchMethodException ignored) {}
-                }
+                factoryWriterMethod = DexKitCache.method("ChatExport_JsonWriter", cl, () -> {
+                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                            .paramTypes("java.io.Writer").returnType(gen.getName())))) {
+                        Method m = md.getMethodInstance(cl);
+                        if (Modifier.isStatic(m.getModifiers())) continue;
+                        try {
+                            m.getDeclaringClass().getConstructor();
+                            return m;
+                        } catch (NoSuchMethodException ignored) { }
+                    }
+                    return null;
+                });
+                if (factoryWriterMethod != null) factoryClass = factoryWriterMethod.getDeclaringClass();
             }
             if (messagesMethod != null) messagesMethod.setAccessible(true);
             ModuleLog.line(TAG + "✅ store " + store.getName() + " messages=" + (messagesMethod != null)

@@ -131,8 +131,7 @@ public class ProfileFollowsYouHook {
         if (frag == null) return;
         new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
             try {
-                Object vm = fieldOfType(frag, VIEW_MODEL);
-                Object user = vm != null ? fieldOfType(vm, IgModels.userClassName()) : null;
+                Object user = viewedUser(frag);
                 if (user != null && sameUser(user, userId)) apply(frag, state);
             } catch (Throwable t) {
                 ModuleLog.line(TAG + "⚠️ follow result: " + t);
@@ -151,9 +150,11 @@ public class ProfileFollowsYouHook {
             if (st == null) {
                 if (!loggedNoState) {
                     loggedNoState = true;
-                    Object vm0 = fieldOfType(frag, VIEW_MODEL);
-                    ModuleLog.line(TAG + "no relationship state yet: viewModel=" + (vm0 != null)
-                            + " user=" + (vm0 != null && IgModels.userClassName() != null && fieldOfType(vm0, IgModels.userClassName()) != null)
+                    Object found = viewedUser(frag);
+                    ModuleLog.line(TAG + "no relationship state yet: viewModel="
+                            + (fieldOfType(frag, VIEW_MODEL) != null)
+                            + " user=" + (found != null ? found.getClass().getName() : "none")
+                            + " friendship=" + (found != null ? String.valueOf(UserRelationship.of(found)) : "-")
                             + " results=" + RESULTS.size());
                 }
                 // result may still be on its way: look again shortly
@@ -212,8 +213,7 @@ public class ProfileFollowsYouHook {
 
     private static Relationship.State cachedResult(Object frag) {
         try {
-            Object vm = fieldOfType(frag, VIEW_MODEL);
-            Object user = vm != null ? fieldOfType(vm, IgModels.userClassName()) : null;
+            Object user = viewedUser(frag);
             if (user == null) return null;
             for (java.util.Map.Entry<String, Relationship.State> e : RESULTS.entrySet())
                 if (sameUserStrict(user, e.getKey())) return e.getValue();
@@ -255,22 +255,24 @@ public class ProfileFollowsYouHook {
 
     /** Relationship from the viewed User model, or null when followed_by is unknown. */
     private static Relationship.State modelState(Object frag) throws Exception {
-        Object vm = fieldOfType(frag, VIEW_MODEL);
-        Object user = vm != null ? fieldOfType(vm, IgModels.userClassName()) : null;
+        Object user = viewedUser(frag);
         if (user == null) return null;
+        // Same reader the follow-list rows use: handles the three model shapes on 457.
+        Relationship.State st = UserRelationship.of(user);
+        if (st != null) return st;
+        // followed_by only reachable through the getter this hook resolved with DexKit.
         Boolean followedBy = followedBy(frag);
         if (followedBy == null) return null;
         Object following = null;
-        try { following = IgModels.read(IgModels.read(user, "friendship_status"), "following"); } catch (Throwable ignored) {}
+        try { following = IgModels.read(IgModels.read(user, "friendship_status"), "following"); } catch (Throwable ignored) { }
         if (!(following instanceof Boolean)) {
-            try { following = IgModels.read(user, "following"); } catch (Throwable ignored) {}
+            try { following = IgModels.read(user, "following"); } catch (Throwable ignored) { }
         }
         return Relationship.of(following instanceof Boolean b ? b : null, followedBy);
     }
 
     private static Boolean followedBy(Object frag) throws Exception {
-        Object vm = fieldOfType(frag, VIEW_MODEL);
-        Object user = vm != null ? fieldOfType(vm, IgModels.userClassName()) : null;
+        Object user = viewedUser(frag);
         if (user == null) return null;
         Method getter = followedByGetter;
         Object r = getter != null ? getter.invoke(user) : IgModels.read(user, "followed_by");
@@ -279,6 +281,22 @@ public class ProfileFollowsYouHook {
             r = IgModels.read(IgModels.read(user, "friendship_status"), "followed_by");
         }
         return r instanceof Boolean b ? b : null;
+    }
+
+    /**
+     * The viewed User model. Was "a field of the view model whose type is User", which 457 does not
+     * have (device log: {@code viewModel=true user=false}); now a bounded search from the fragment.
+     */
+    private static Object viewedUser(Object frag) {
+        if (frag == null) return null;
+        Class<?> userClass = null;
+        try {
+            String name = IgModels.userClassName();
+            if (name != null) userClass = Class.forName(name, false, io.github.somilkhan.instaeclipse2.Xposed.Module.hostClassLoader);
+        } catch (Throwable ignored) {
+            return null;
+        }
+        return ProfileUserFinder.find(frag, userClass);
     }
 
     private static Object fieldOfType(Object o, String type) throws IllegalAccessException {

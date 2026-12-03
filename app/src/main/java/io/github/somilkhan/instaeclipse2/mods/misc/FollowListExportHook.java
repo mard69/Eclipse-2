@@ -47,6 +47,7 @@ import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.users.UserUtils;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Export a followers / following list to CSV (#224).
@@ -78,11 +79,13 @@ public class FollowListExportHook {
         try {
             Class<?> frag = findFragment(bridge, cl);
             if (frag == null) { ModuleLog.line(TAG + "❌ FollowListFragment not found"); return; }
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .declaredClass(IgModels.userClassName()).paramCount(0).returnType("java.lang.String").usingNumbers(-1677176261)))) {
-                fullNameGetter = md.getMethodInstance(cl); // "full_name".hashCode()
-                break;
-            }
+            fullNameGetter = DexKitCache.method("FollowExport_FullNameGetter", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .declaredClass(IgModels.userClassName()).paramCount(0).returnType("java.lang.String").usingNumbers(-1677176261)))) {
+                    return md.getMethodInstance(cl); // "full_name".hashCode()
+                }
+                return null;
+            });
             Method ovc = null;
             for (Class<?> c = frag; c != null && ovc == null; c = c.getSuperclass()) {
                 try { ovc = c.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class); } catch (NoSuchMethodException ignored) {}
@@ -122,25 +125,27 @@ public class FollowListExportHook {
     static final String[] EXACT_ANCHORS = {"FollowListFragment", "FollowListFragment.LazyLoading"};
 
     private static Class<?> findFragment(DexKitBridge bridge, ClassLoader cl) throws Throwable {
-        for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                .usingStrings(LEGACY_ANCHOR)))) {
-            return cl.loadClass(md.getClassName());
-        }
-        Class<?> fragmentBase = cl.loadClass("androidx.fragment.app.Fragment");
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (String anchor : EXACT_ANCHORS) {
+        return DexKitCache.type("FollowExport_Fragment", cl, () -> {
             for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingEqStrings(List.of(anchor))))) {
-                if (!seen.add(md.getClassName())) continue;
-                Class<?> c;
-                try { c = cl.loadClass(md.getClassName()); } catch (Throwable t) { continue; }
-                if (!fragmentBase.isAssignableFrom(c)) continue;
-                try { c.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class); }
-                catch (NoSuchMethodException e) { continue; }
-                return c;
+                    .usingStrings(LEGACY_ANCHOR)))) {
+                return cl.loadClass(md.getClassName());
             }
-        }
-        return null;
+            Class<?> fragmentBase = cl.loadClass("androidx.fragment.app.Fragment");
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (String anchor : EXACT_ANCHORS) {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingEqStrings(List.of(anchor))))) {
+                    if (!seen.add(md.getClassName())) continue;
+                    Class<?> c;
+                    try { c = cl.loadClass(md.getClassName()); } catch (Throwable t) { continue; }
+                    if (!fragmentBase.isAssignableFrom(c)) continue;
+                    try { c.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class); }
+                    catch (NoSuchMethodException e) { continue; }
+                    return c;
+                }
+            }
+            return null;
+        });
     }
 
     /** Live list fragments → their root view (followers / following / mutual tabs each have one). */
@@ -223,13 +228,16 @@ public class FollowListExportHook {
                 } catch (NoSuchMethodException ignored) {}
             }
         if (pagerField != null) {
+            final String pagerType = pagerField.getType().getName();
             // "load more if idle": the no-arg void method that checks the lifecycle first
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .declaredClass(pagerField.getType().getName()).paramCount(0).returnType("void")
-                    .addInvoke(MethodMatcher.create().name("getLifecycle"))))) {
-                pagerLoadMore = md.getMethodInstance(cl);
-                break;
-            }
+            pagerLoadMore = DexKitCache.method("FollowExport_PagerLoadMore", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .declaredClass(pagerType).paramCount(0).returnType("void")
+                        .addInvoke(MethodMatcher.create().name("getLifecycle"))))) {
+                    return md.getMethodInstance(cl);
+                }
+                return null;
+            });
         }
         ModuleLog.line(TAG + "pager=" + (pagerField != null ? pagerField.getType().getName() : null)
                 + " loadMore=" + (pagerLoadMore != null ? pagerLoadMore.getName() : null));

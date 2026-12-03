@@ -16,6 +16,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureCatalog;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * "Don't save recent searches": opening an account, tag, place or keyword from search neither
@@ -40,29 +41,39 @@ public class RecentSearchesHook {
             }
         };
         int hooks = 0;
-        try {
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .returnType("void").paramCount(4)
-                    .usingStrings("fbsearch/register_recent_search_click/")))) {
-                if (!md.isMethod()) continue;
-                XposedBridge.hookMethod(md.getMethodInstance(cl), skip);
-                hooks++;
-            }
-        } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ register click: " + t);
-        }
-        try {
-            for (ClassData cache : Dex.kit().findClass(FindClass.create().matcher(ClassMatcher.create()
-                    .usingStrings("Error saving recent searches. Clearing results.")))) {
+        // The click reporter and the local-cache writer, resolved once and cached together.
+        for (java.lang.reflect.Method target : DexKitCache.methods("RecentSearches_Targets", cl, () -> {
+            java.util.List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
+            try {
                 for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .declaredClass(cache.getName()).returnType("void").paramTypes("java.lang.Object")
-                        .addInvoke(MethodMatcher.create().declaredClass("java.lang.System").name("currentTimeMillis"))))) {
-                    XposedBridge.hookMethod(md.getMethodInstance(cl), skip);
-                    hooks++;
+                        .returnType("void").paramCount(4)
+                        .usingStrings("fbsearch/register_recent_search_click/")))) {
+                    if (!md.isMethod()) continue;
+                    out.add(md.getMethodInstance(cl));
                 }
+            } catch (Throwable t) {
+                ModuleLog.line(TAG + "❌ register click: " + t);
             }
-        } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ local cache: " + t);
+            try {
+                for (ClassData cache : Dex.kit().findClass(FindClass.create().matcher(ClassMatcher.create()
+                        .usingStrings("Error saving recent searches. Clearing results.")))) {
+                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                            .declaredClass(cache.getName()).returnType("void").paramTypes("java.lang.Object")
+                            .addInvoke(MethodMatcher.create().declaredClass("java.lang.System").name("currentTimeMillis"))))) {
+                        out.add(md.getMethodInstance(cl));
+                    }
+                }
+            } catch (Throwable t) {
+                ModuleLog.line(TAG + "❌ local cache: " + t);
+            }
+            return out;
+        })) {
+            try {
+                XposedBridge.hookMethod(target, skip);
+                hooks++;
+            } catch (Throwable t) {
+                ModuleLog.line(TAG + "⚠️ hook " + target.getName() + ": " + t);
+            }
         }
         ModuleLog.line(TAG + (hooks > 0 ? "✅ " : "❌ ") + hooks + " hook(s)");
         if (hooks > 0) FeatureStatusTracker.setHooked("SkipRecentSearches");

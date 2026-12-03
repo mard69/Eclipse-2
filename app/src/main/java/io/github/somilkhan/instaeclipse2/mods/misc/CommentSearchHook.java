@@ -48,6 +48,7 @@ import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.users.UserUtils;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Search inside the comments sheet (#230).
@@ -88,12 +89,13 @@ public class CommentSearchHook {
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
-            Class<?> vm = null;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("select_comment_screen_pin_comment_tap")))) {
-                vm = cl.loadClass(md.getClassName());
-                break;
-            }
+            Class<?> vm = DexKitCache.type("CommentSearch_ViewModel", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("select_comment_screen_pin_comment_tap")))) {
+                    return cl.loadClass(md.getClassName());
+                }
+                return null;
+            });
             if (vm == null) { ModuleLog.line(TAG + "❌ view-model not found"); return; }
             int builders = 0;
             for (Method m : vm.getDeclaredMethods()) {
@@ -113,20 +115,27 @@ public class CommentSearchHook {
                 builders++;
             }
             try {
-                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .usingStrings("parent_comment_id", "child_comment_count").returnType("void").paramCount(2)))) {
-                    Method m = md.getMethodInstance(cl);
-                    if (Modifier.isStatic(m.getModifiers())) { commentSerializer = m; break; }
-                }
+                commentSerializer = DexKitCache.method("CommentSearch_Serializer", cl, () -> {
+                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                            .usingStrings("parent_comment_id", "child_comment_count").returnType("void").paramCount(2)))) {
+                        Method m = md.getMethodInstance(cl);
+                        if (Modifier.isStatic(m.getModifiers())) return m;
+                    }
+                    return null;
+                });
                 if (commentSerializer != null) {
                     Class<?> gen = commentSerializer.getParameterTypes()[0];
-                    for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                            .paramTypes("java.io.Writer").returnType(gen.getName())))) {
-                        Method m = md.getMethodInstance(cl);
-                        if (Modifier.isStatic(m.getModifiers())) continue;
-                        try { m.getDeclaringClass().getConstructor(); jsonWriterMethod = m; jsonFactory = m.getDeclaringClass(); break; }
-                        catch (NoSuchMethodException ignored) {}
-                    }
+                    jsonWriterMethod = DexKitCache.method("CommentSearch_JsonWriter", cl, () -> {
+                        for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                                .paramTypes("java.io.Writer").returnType(gen.getName())))) {
+                            Method m = md.getMethodInstance(cl);
+                            if (Modifier.isStatic(m.getModifiers())) continue;
+                            try { m.getDeclaringClass().getConstructor(); return m; }
+                            catch (NoSuchMethodException ignored) { }
+                        }
+                        return null;
+                    });
+                    if (jsonWriterMethod != null) jsonFactory = jsonWriterMethod.getDeclaringClass();
                     commentSerializer.setAccessible(true);
                 }
                 ModuleLog.line(TAG + "comment json: serializer=" + (commentSerializer != null) + " factory=" + (jsonFactory != null));
@@ -134,9 +143,14 @@ public class CommentSearchHook {
                 ModuleLog.line(TAG + "⚠️ comment json: " + t);
             }
             int frags = 0;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings("Failed to ingest comments close signal")))) {
-                Class<?> frag = cl.loadClass(md.getClassName());
+            Class<?> cachedFrag = DexKitCache.type("CommentSearch_Fragment", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings("Failed to ingest comments close signal")))) {
+                    return cl.loadClass(md.getClassName());
+                }
+                return null;
+            });
+            for (Class<?> frag : cachedFrag == null ? java.util.List.<Class<?>>of() : java.util.List.of(cachedFrag)) {
                 try {
                     Method ovc = frag.getDeclaredMethod("onViewCreated", View.class, android.os.Bundle.class);
                     XposedBridge.hookMethod(ovc, new XC_MethodHook() {

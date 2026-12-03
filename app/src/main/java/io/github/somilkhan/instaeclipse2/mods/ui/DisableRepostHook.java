@@ -3,6 +3,7 @@ package io.github.somilkhan.instaeclipse2.mods.ui;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.luckypray.dexkit.DexKitBridge;
@@ -16,6 +17,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Disable Repost (feed + reels/clips + profile grid).
@@ -87,21 +89,28 @@ public class DisableRepostHook {
         };
 
         int total = 0;
-        Set<String> hooked = new HashSet<>();
-        for (String anchor : NEUTRALIZE_ANCHORS) {
-            try {
-                for (MethodData md : Dex.kit().findMethod(FindMethod.create()
-                        .matcher(MethodMatcher.create().usingStrings(anchor)))) {
-                    String key = md.getDescriptor();
-                    if (!hooked.add(key)) continue; // avoid double-hooking a shared method
-                    try {
-                        XposedBridge.hookMethod(md.getMethodInstance(classLoader), skip);
-                        total++;
-                    } catch (Throwable ignored) {}
+        // All anchors resolved once and cached together; the dedup that avoided double-hooking a
+        // shared method now happens while resolving, so the cached list is already unique.
+        for (java.lang.reflect.Method target : DexKitCache.methods("Repost_ActionHandlers", classLoader, () -> {
+            Set<String> seen = new HashSet<>();
+            List<java.lang.reflect.Method> out = new java.util.ArrayList<>();
+            for (String anchor : NEUTRALIZE_ANCHORS) {
+                try {
+                    for (MethodData md : Dex.kit().findMethod(FindMethod.create()
+                            .matcher(MethodMatcher.create().usingStrings(anchor)))) {
+                        if (!seen.add(md.getDescriptor())) continue;
+                        try { out.add(md.getMethodInstance(classLoader)); } catch (Throwable ignored) { }
+                    }
+                } catch (Throwable t) {
+                    ModuleLog.line("(IE|Repost) ⚠️ anchor " + anchor + ": " + t.getMessage());
                 }
-            } catch (Throwable t) {
-                ModuleLog.line("(IE|Repost) ⚠️ anchor " + anchor + ": " + t.getMessage());
             }
+            return out;
+        })) {
+            try {
+                XposedBridge.hookMethod(target, skip);
+                total++;
+            } catch (Throwable ignored) { }
         }
         return total;
     }

@@ -519,7 +519,7 @@
     <string name="ig_fancy_font_title">Bio font</string>
     <string name="ig_fancy_font_note">Pick a style and what you type next uses it; text already there stays as it is. Latin and Greek letters and numbers get every style, strikethrough and underline work in every language.</string>
     <string name="ig_profile_follows_you">Follows you</string>
-    <string name="ig_profile_not_following_you">Doesn\'t follow you</string>
+    <string name="ig_profile_not_following_you">You don\'t follow each other</string>
     <string name="ig_profile_mutual">Mutual</string>
     <string name="ig_menu_search_hint">Search settings</string>
     <string name="ig_menu_search_empty">No settings match</string>

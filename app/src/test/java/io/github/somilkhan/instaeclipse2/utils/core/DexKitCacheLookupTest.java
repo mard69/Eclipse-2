@@ -79,12 +79,43 @@ public class DexKitCacheLookupTest {
         assertEquals(2, calls.get());
     }
 
-    @Test public void nothingFoundIsNotCachedAsAResult() {
+    @Test public void nothingFoundIsRememberedSoAMissingFeatureCostsOneScan() {
         AtomicInteger calls = new AtomicInteger();
         DexKitCache.Lookup<Method> find = () -> { calls.incrementAndGet(); return null; };
         assertNull(DexKitCache.method("k_missing", cl, find));
         assertNull(DexKitCache.method("k_missing", cl, find));
-        assertEquals("a failed lookup must be retried, not remembered", 2, calls.get());
+        assertEquals("a feature this build does not have must not rescan every launch", 1, calls.get());
+    }
+
+    @Test public void aRememberedMissDoesNotHideALaterHitUnderAnotherKey() {
+        DexKitCache.Lookup<Method> nothing = () -> null;
+        assertNull(DexKitCache.method("k_a", cl, nothing));
+        assertNotNull(DexKitCache.method("k_b", cl, DexKitCacheLookupTest::targetMethod));
+    }
+
+    @Test public void missesAreRememberedForListsAndTypesToo() {
+        AtomicInteger lists = new AtomicInteger(), types = new AtomicInteger();
+        for (int i = 0; i < 2; i++) {
+            assertTrue(DexKitCache.methods("k_ml", cl, () -> { lists.incrementAndGet(); return List.of(); }).isEmpty());
+            assertNull(DexKitCache.type("k_mt", cl, () -> { types.incrementAndGet(); return null; }));
+        }
+        assertEquals(1, lists.get());
+        assertEquals(1, types.get());
+    }
+
+    private static Method targetMethod() throws Exception { return target(); }
+
+    @Test public void oneUndecodableEntryVoidsThatKeyAndNotTheOthers() throws Exception {
+        DexKitCache.saveMethods("k_good", List.of(target()));
+        DexKitCache.saveMethods("k_bad", List.of(target()));
+        // Simulate a binding Instagram no longer has: the stored class is gone.
+        DexKitCache.saveString("poison", "x");
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication()
+                .getSharedPreferences("eclipse2_dexkit_cache", android.content.Context.MODE_PRIVATE);
+        prefs.edit().putString("m_k_bad_0", "com.instagram.gone.Class\u0000target\u0000(I)Ljava/lang/String;").commit();
+
+        assertNull("a stale entry must not decode to something wrong", DexKitCache.loadMethods("k_bad", cl));
+        assertNotNull("other keys stay usable", DexKitCache.loadMethods("k_good", cl));
     }
 
     @Test public void aThrowingLookupReachesTheCaller() {

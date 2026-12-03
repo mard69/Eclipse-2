@@ -23,6 +23,7 @@ import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 import io.github.somilkhan.instaeclipse2.utils.core.Dex;
+import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 
 /**
  * Message edit history (#243): keep the text a DM had before it was edited and show it in
@@ -49,38 +50,41 @@ public class EditHistoryHook {
 
     public void install(DexKitBridge bridge, ClassLoader cl) {
         try {
-            Class<?> msgClass = null;
-            for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .usingStrings(": null_direct_message")))) {
-                msgClass = md.getMethodInstance(cl).getReturnType();
-                break;
-            }
+            Class<?> msgClass = DexKitCache.type("Direct_MessageClass", cl, () -> {
+                for (MethodData md : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                        .usingStrings(": null_direct_message")))) {
+                    return md.getMethodInstance(cl).getReturnType();
+                }
+                return null;
+            });
             Class<?> history = cl.loadClass(HISTORY);
             Field cf = history.getDeclaredField("CREATOR");
             cf.setAccessible(true);
             creator = (Parcelable.Creator<?>) cf.get(null);
             if (msgClass == null) { ModuleLog.line(TAG + "❌ message class not found"); return; }
 
-            // getter: ()List of the message class invoked by readers of DirectMessageEditHistory fields
-            Method getter = null;
-            for (Field hf : history.getDeclaredFields()) {
-                if (Modifier.isStatic(hf.getModifiers())) continue;
-                String desc = "L" + HISTORY.replace('.', '/') + ";->" + hf.getName() + ":"
-                        + (hf.getType() == long.class ? "J" : "Ljava/lang/String;");
-                for (MethodData reader : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                        .addUsingField(desc)))) {
-                    for (MethodData inv : reader.getInvokes()) {
-                        if (!inv.isMethod() || inv.getParamCount() != 0) continue;
-                        try {
-                            Method m = inv.getMethodInstance(cl);
-                            if (m.getReturnType() == List.class && m.getDeclaringClass().isAssignableFrom(msgClass)
-                                    && !Modifier.isStatic(m.getModifiers())) { getter = m; break; }
-                        } catch (Throwable ignored) {}
+            // getter: ()List of the message class invoked by readers of DirectMessageEditHistory
+            // fields. One DexKit query per history field, so caching it saves the most here.
+            final Class<?> message = msgClass;
+            Method getter = DexKitCache.method("EditHistory_Getter", cl, () -> {
+                for (Field hf : history.getDeclaredFields()) {
+                    if (Modifier.isStatic(hf.getModifiers())) continue;
+                    String desc = "L" + HISTORY.replace('.', '/') + ";->" + hf.getName() + ":"
+                            + (hf.getType() == long.class ? "J" : "Ljava/lang/String;");
+                    for (MethodData reader : Dex.kit().findMethod(FindMethod.create().matcher(MethodMatcher.create()
+                            .addUsingField(desc)))) {
+                        for (MethodData inv : reader.getInvokes()) {
+                            if (!inv.isMethod() || inv.getParamCount() != 0) continue;
+                            try {
+                                Method m = inv.getMethodInstance(cl);
+                                if (m.getReturnType() == List.class && m.getDeclaringClass().isAssignableFrom(message)
+                                        && !Modifier.isStatic(m.getModifiers())) return m;
+                            } catch (Throwable ignored) { }
+                        }
                     }
-                    if (getter != null) break;
                 }
-                if (getter != null) break;
-            }
+                return null;
+            });
 
             Method merge = null;
             for (Method m : msgClass.getDeclaredMethods()) {

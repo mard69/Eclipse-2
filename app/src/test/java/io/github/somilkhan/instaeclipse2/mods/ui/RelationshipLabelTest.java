@@ -62,6 +62,14 @@ public class RelationshipLabelTest {
         assertEquals("", tv.getText().toString());
     }
 
+    @Test public void theNoneLabelSaysNeitherDirectionNotJustOne() {
+        TextView tv = view("x");
+        String none = RelationshipLabel.text(tv.getContext(), Relationship.State.NONE);
+        assertFalse("NONE means neither of you follows the other: " + none,
+                none.equals(RelationshipLabel.text(tv.getContext(), Relationship.State.FOLLOWS_YOU)));
+        assertTrue(none, none.toLowerCase().contains("each other"));
+    }
+
     @Test public void everyStateHasItsOwnWording() {
         TextView tv = view("x");
         java.util.Set<String> seen = new java.util.HashSet<>(RelationshipLabel.all(tv.getContext()));
