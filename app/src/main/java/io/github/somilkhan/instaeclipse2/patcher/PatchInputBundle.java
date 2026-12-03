@@ -84,6 +84,11 @@ public final class PatchInputBundle {
                     }
 
                     String safeName = safeApkName(entry.getName());
+                    // LSPatch identifies non-base APKs by the "split_" prefix. APKM/APKS
+                    // usually already use it; XAPK commonly calls these config.*.apk.
+                    if (!isBaseCandidateName(safeName) && !safeName.toLowerCase(Locale.ROOT).startsWith("split_")) {
+                        safeName = "split_" + safeName;
+                    }
                     if (!names.add(safeName.toLowerCase(Locale.ROOT))) {
                         throw new IOException("The bundle contains duplicate APK filenames.");
                     }
@@ -182,7 +187,11 @@ public final class PatchInputBundle {
     }
 
     private static boolean isBaseCandidate(File file) {
-        String name = file.getName().toLowerCase(Locale.ROOT);
+        return isBaseCandidateName(file.getName());
+    }
+
+    private static boolean isBaseCandidateName(String fileName) {
+        String name = fileName.toLowerCase(Locale.ROOT);
         // APKM/APKS use base.apk (or base-master.apk). XAPK commonly names its base after
         // the package and names configuration splits config.*.apk.
         return name.equals("base.apk") || name.equals("base-master.apk")
