@@ -52,6 +52,9 @@ public class HelpFragment extends Fragment {
 
         buildFaq(view.findViewById(R.id.faq_container));
 
+        view.findViewById(R.id.non_root_patcher_card).setOnClickListener(v -> startActivity(
+                new Intent(requireContext(), io.github.somilkhan.instaeclipse2.patcher.PatcherActivity.class)));
+
         // Troubleshooting: JingMatrix's LSPosed (rooted) / LSPatch (not rooted) + the LSPatch guide.
         view.findViewById(R.id.lsposed_row).setOnClickListener(v -> openUrl(LSPOSED_URL));
         view.findViewById(R.id.lspatch_row).setOnClickListener(v -> openUrl(LSPATCH_URL));
