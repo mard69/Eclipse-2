@@ -159,16 +159,10 @@ public final class PatcherActivity extends AppCompatActivity {
         setBusy(true);
         status.setText("Copying and validating selected APKs…");
         executor.execute(() -> {
+            String name = displayName(uri);
+            File source = new File(getCacheDir(), "patch-source-" + System.nanoTime() + suffix(name));
             try {
-                String name = displayName(uri);
-                File source = new File(getCacheDir(), "patch-source-" + System.nanoTime() + suffix(name));
-                try (InputStream in = getContentResolver().openInputStream(uri);
-                     OutputStream out = new FileOutputStream(source)) {
-                    if (in == null) throw new java.io.IOException("Could not open the selected file.");
-                    byte[] buffer = new byte[64 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
-                }
+                copyDocumentBounded(uri, source);
                 File workspace = new File(getCacheDir(), "patch-input");
                 PatchInputBundle.PatchInputSet staged = PatchInputBundle.extract(source, name, workspace);
                 PatchApkInspector.Inspection inspection = PatchApkInspector.inspect(this, staged);
@@ -187,6 +181,10 @@ public final class PatcherActivity extends AppCompatActivity {
                     status.setText("Could not use this file: " + safe(e.getMessage()));
                     setBusy(false);
                 });
+            } finally {
+                // The source archive is temporary; extracted APKs live in patch-input.
+                //noinspection ResultOfMethodCallIgnored
+                source.delete();
             }
         });
     }
@@ -199,6 +197,7 @@ public final class PatcherActivity extends AppCompatActivity {
         executor.execute(() -> {
             try {
                 File outputDir = new File(getCacheDir(), "patch-output");
+                clearDirectory(outputDir);
                 List<File> patched = LspatchEngine.patch(this, inputSet, outputDir,
                         line -> runOnUiThread(() -> status.setText(line)));
                 runOnUiThread(() -> {
@@ -314,6 +313,42 @@ public final class PatcherActivity extends AppCompatActivity {
                 });
             }
         });
+    }
+
+    private static final long MAX_SOURCE_BYTES = 1_600L * 1024L * 1024L;
+
+    private void copyDocumentBounded(Uri uri, File destination) throws java.io.IOException {
+        try (InputStream input = getContentResolver().openInputStream(uri);
+             OutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new java.io.IOException("Could not open the selected file.");
+            byte[] buffer = new byte[64 * 1024];
+            long copied = 0L;
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                copied += read;
+                if (copied > MAX_SOURCE_BYTES) {
+                    throw new java.io.IOException("The selected archive exceeds the 1.6 GB staging limit.");
+                }
+                output.write(buffer, 0, read);
+            }
+            if (copied == 0L) throw new java.io.IOException("The selected file is empty.");
+        } catch (java.io.IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            destination.delete();
+            throw e;
+        }
+    }
+
+    private static void clearDirectory(File directory) throws java.io.IOException {
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new java.io.IOException("Could not prepare the patch output folder.");
+        }
+        File[] children = directory.listFiles();
+        if (children == null) throw new java.io.IOException("Could not inspect the previous patch output.");
+        for (File child : children) {
+            if (child.isDirectory()) clearDirectory(child);
+            if (!child.delete()) throw new java.io.IOException("Could not clear a previous patch output.");
+        }
     }
 
     private String displayName(Uri uri) {
