@@ -3,6 +3,7 @@ package io.github.somilkhan.instaeclipse2.patcher;
 import android.content.Intent;
 import android.app.PendingIntent;
 import android.content.pm.PackageInstaller;
+import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.database.Cursor;
 import android.net.Uri;
@@ -26,6 +27,7 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
@@ -42,6 +44,7 @@ public final class PatcherActivity extends AppCompatActivity {
     private TextView status;
     private TextView details;
     private MaterialButton chooseButton;
+    private MaterialButton installedButton;
     private MaterialButton patchButton;
     private MaterialButton exportButton;
     private MaterialButton installButton;
@@ -103,6 +106,9 @@ public final class PatcherActivity extends AppCompatActivity {
         chooseButton = button("Choose APK / APK bundle", false);
         chooseButton.setOnClickListener(v -> chooseInput());
         sourceBody.addView(chooseButton, matchWrap());
+        installedButton = button("Use installed Instagram", false);
+        installedButton.setOnClickListener(v -> stageInstalledInstagram());
+        sourceBody.addView(installedButton, marginTop(8));
         details = text("Supports .apk, .apkm, .apks and .xapk", 13, R.color.ie_on_surface_variant);
         details.setPadding(0, dp(10), 0, 0);
         sourceBody.addView(details);
@@ -137,6 +143,41 @@ public final class PatcherActivity extends AppCompatActivity {
         installButton.setOnClickListener(v -> installPatchedApps());
         progressBody.addView(installButton, marginTop(10));
         page.addView(progress, marginTop(14));
+    }
+
+    private void stageInstalledInstagram() {
+        setBusy(true);
+        status.setText("Reading installed Instagram APKs…");
+        executor.execute(() -> {
+            try {
+                ApplicationInfo app = getPackageManager().getApplicationInfo(
+                        PatchInputBundle.TARGET_PACKAGE, 0);
+                List<File> sources = new ArrayList<>();
+                sources.add(new File(app.sourceDir));
+                if (app.splitSourceDirs != null) {
+                    for (String split : app.splitSourceDirs) sources.add(new File(split));
+                }
+                File workspace = new File(getCacheDir(), "patch-input");
+                PatchInputBundle.PatchInputSet staged = PatchInputBundle.stageInstalled(sources, workspace);
+                PatchApkInspector.Inspection inspection = PatchApkInspector.inspect(this, staged);
+                runOnUiThread(() -> {
+                    inputSet = staged;
+                    outputs = null;
+                    details.setText("Installed Instagram  ·  " + inspection.getApkCount()
+                            + " APK(s)  ·  version " + safe(inspection.getVersionName()));
+                    status.setText("Installed Instagram verified. Ready to patch.");
+                    patchButton.setEnabled(true);
+                    exportButton.setEnabled(false);
+                    installButton.setEnabled(false);
+                    setBusy(false);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    status.setText("Could not read installed Instagram: " + safe(e.getMessage()));
+                    setBusy(false);
+                });
+            }
+        });
     }
 
     private void chooseInput() {
@@ -370,6 +411,7 @@ public final class PatcherActivity extends AppCompatActivity {
 
     private void setBusy(boolean busy) {
         chooseButton.setEnabled(!busy);
+        installedButton.setEnabled(!busy);
         patchButton.setEnabled(!busy && inputSet != null);
         exportButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
         installButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
