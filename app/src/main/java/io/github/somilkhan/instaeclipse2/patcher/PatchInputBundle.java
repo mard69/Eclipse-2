@@ -7,8 +7,6 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -61,7 +59,10 @@ public final class PatchInputBundle {
 
         if (lowerName.endsWith(".apk")) {
             File target = new File(outputDirectory, "base.apk");
-            long copied = copyBounded(new FileInputStream(source), target, MAX_APK_BYTES);
+            long copied;
+            try (FileInputStream input = new FileInputStream(source)) {
+                copied = copyBounded(input, target, MAX_APK_BYTES);
+            }
             totalBytes += copied;
             validateApkArchive(target);
             apkFiles.add(target);
@@ -144,10 +145,9 @@ public final class PatchInputBundle {
         }
         long copied = 0L;
         byte[] buffer = new byte[64 * 1024];
-        try (InputStream in = input;
-             BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(target))) {
+        try (BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(target))) {
             int read;
-            while ((read = in.read(buffer)) != -1) {
+            while ((read = input.read(buffer)) != -1) {
                 copied += read;
                 if (copied > limit) throw new IOException("An APK in the selected bundle is too large.");
                 out.write(buffer, 0, read);
