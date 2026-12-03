@@ -120,6 +120,53 @@ public final class PatchInputBundle {
         return new PatchInputSet(apkFiles, totalBytes);
     }
 
+    /**
+     * Copies the installed Instagram base APK and split APKs into the same bounded staging area.
+     * The PackageManager-provided source paths are used; no root or external storage permission is needed.
+     */
+    public static PatchInputSet stageInstalled(List<File> installedApks, File outputDirectory)
+            throws IOException {
+        if (installedApks == null || installedApks.isEmpty()) {
+            throw new IOException("No installed Instagram APKs were found.");
+        }
+        if (installedApks.size() > MAX_APK_COUNT) {
+            throw new IOException("The installed app contains too many APK splits.");
+        }
+        if (outputDirectory == null) throw new IOException("Missing patch workspace.");
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+            throw new IOException("Could not create the patch workspace.");
+        }
+        if (!outputDirectory.isDirectory()) throw new IOException("Patch workspace is not a directory.");
+        clearApkFiles(outputDirectory);
+
+        List<File> staged = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        long totalBytes = 0L;
+        for (int i = 0; i < installedApks.size(); i++) {
+            File source = installedApks.get(i);
+            if (source == null || !source.isFile() || !source.canRead()) {
+                throw new IOException("An installed Instagram APK source could not be read.");
+            }
+            String name = i == 0 ? "base.apk" : safeApkName(source.getName());
+            if (i > 0 && !name.toLowerCase(Locale.ROOT).startsWith("split_")) {
+                name = "split_" + name;
+            }
+            if (!names.add(name.toLowerCase(Locale.ROOT))) {
+                throw new IOException("Installed Instagram contains duplicate split filenames.");
+            }
+            long remaining = MAX_TOTAL_BYTES - totalBytes;
+            long copied;
+            try (FileInputStream input = new FileInputStream(source)) {
+                copied = copyBounded(input, new File(outputDirectory, name),
+                        Math.min(MAX_APK_BYTES, remaining));
+            }
+            totalBytes += copied;
+            validateApkArchive(new File(outputDirectory, name));
+            staged.add(new File(outputDirectory, name));
+        }
+        return new PatchInputSet(staged, totalBytes);
+    }
+
     private static void clearApkFiles(File directory) throws IOException {
         File[] old = directory.listFiles();
         if (old == null) throw new IOException("Could not inspect the patch workspace.");
