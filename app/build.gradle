@@ -198,7 +198,7 @@ tasks.register('prepareLspatchEngine') {
                 def entry = entries.nextElement()
                 if (entry.isDirectory() || entry.name.endsWith('.class')
                         || entry.name == 'META-INF/MANIFEST.MF'
-                        || entry.name ==~ /(?i)META-INF\/[^/]+\.(SF|DSA|RSA)$/) {
+                        || entry.name ==~ '(?i)META-INF/[^/]+\\.(SF|DSA|RSA)$') {
                     continue
                 }
                 def target = new File(resources, entry.name)
@@ -223,7 +223,7 @@ tasks.register('prepareLspatchEngine') {
             args '--release', '--min-api', '28', '--lib', androidJar.absolutePath,
                     '--output', dexDir.absolutePath, engineJar.absolutePath
         }
-        def dexFiles = dexDir.listFiles()?.findAll { it.isFile() && it.name ==~ /classes\\d*\\.dex/ }
+        def dexFiles = dexDir.listFiles()?.findAll { it.isFile() && it.name ==~ 'classes\\d*\\.dex' }
                 ?.sort { a, b -> a.name <=> b.name }
         if (!dexFiles || dexFiles.isEmpty()) {
             throw new GradleException('D8 did not produce the LSPatch engine DEX.')
