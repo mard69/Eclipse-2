@@ -16,6 +16,12 @@
         android:theme="@style/Theme.InstaEclipse"
         tools:targetApi="31">
         <activity
+            android:name=".patcher.PatcherActivity"
+            android:exported="false"
+            android:label="Non-root patcher"
+            android:theme="@style/Theme.InstaEclipse" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
