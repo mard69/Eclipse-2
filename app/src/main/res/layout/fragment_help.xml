@@ -59,6 +59,75 @@
                 android:paddingBottom="4dp" />
         </io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView>
 
+        <!-- ===== Integrated non-root patcher ===== -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginBottom="6dp"
+            android:text="@string/patcher_section"
+            android:accessibilityHeading="true"
+            android:textAppearance="@style/IeSectionLabel" />
+
+        <io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView
+            android:id="@+id/non_root_patcher_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="24dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="18dp">
+
+                <FrameLayout
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:background="@drawable/bg_patcher_icon">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_ui_apk_patch"
+                        app:tint="@color/ie_primary" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/patcher_card_title"
+                        android:textAppearance="@style/TextAppearance.IE.Headline"
+                        android:textColor="?attr/colorOnSurface" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="3dp"
+                        android:text="@string/patcher_card_subtitle"
+                        android:textAppearance="@style/TextAppearance.IE.Subhead"
+                        android:textColor="?attr/colorOnSurfaceVariant" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="22dp"
+                    android:layout_height="22dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_ui_chevron_right"
+                    app:tint="?attr/colorOnSurfaceVariant" />
+            </LinearLayout>
+        </io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView>
+
         <!-- ===== Troubleshooting (LSPosed / LSPatch links) ===== -->
         <TextView
             android:layout_width="wrap_content"
