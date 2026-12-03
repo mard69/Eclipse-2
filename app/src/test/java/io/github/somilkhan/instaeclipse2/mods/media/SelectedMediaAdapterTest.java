@@ -294,4 +294,36 @@ public class SelectedMediaAdapterTest {
         assertFalse(SelectedMediaAdapter.hashed(new Object(), "id").bound);
         assertFalse(SelectedMediaAdapter.hashed(new java.util.ArrayList<>(java.util.List.of("a")), "id").bound);
     }
+
+    // --- startup: properties this build does not have must not be searched again every launch ---
+
+    private static final String[] WANTED = {"url", "width", "frame_rate", "codecs", "bitrate"};
+
+    @Test public void firstLaunchSearchesEverythingNotYetBound() {
+        java.util.Set<String> bound = new java.util.HashSet<>(java.util.List.of("url"));
+        assertEquals(java.util.List.of("width", "frame_rate", "codecs", "bitrate"),
+                SelectedMediaAdapter.pending(WANTED, bound, new java.util.HashSet<>()));
+    }
+
+    @Test public void warmLaunchSkipsBoundAndKnownAbsentKeys() {
+        java.util.Set<String> bound = new java.util.HashSet<>(java.util.List.of("url", "width"));
+        java.util.Set<String> absent = new java.util.HashSet<>(java.util.List.of("frame_rate", "codecs", "bitrate"));
+        assertTrue("nothing left to search: no DexKit work on a warm launch",
+                SelectedMediaAdapter.pending(WANTED, bound, absent).isEmpty());
+    }
+
+    @Test public void aStaleBoundKeyIsSearchedAgainButAnAbsentOneIsNot() {
+        // "width" was cached as bound but no longer decodes (not in bound now): search it again.
+        java.util.Set<String> bound = new java.util.HashSet<>(java.util.List.of("url"));
+        java.util.Set<String> absent = new java.util.HashSet<>(java.util.List.of("bitrate"));
+        assertEquals(java.util.List.of("width", "frame_rate", "codecs"),
+                SelectedMediaAdapter.pending(WANTED, bound, absent));
+    }
+
+    @Test public void absentKeysSurviveTheCacheRoundTrip() {
+        java.util.Set<String> keys = new java.util.LinkedHashSet<>(java.util.List.of("frame_rate", "story_item", "bitrate"));
+        assertEquals(keys, SelectedMediaAdapter.parseKeys(SelectedMediaAdapter.joinKeys(keys)));
+        assertTrue(SelectedMediaAdapter.parseKeys(null).isEmpty());
+        assertTrue(SelectedMediaAdapter.parseKeys("").isEmpty());
+    }
 }
