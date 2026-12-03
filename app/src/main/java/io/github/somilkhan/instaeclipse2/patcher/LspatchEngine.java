@@ -123,22 +123,37 @@ public final class LspatchEngine {
     }
 
     private static ClassLoader createEngineClassLoader(Context context) throws IOException {
-        File dex = new File(context.getCodeCacheDir(), "lspatch-engine-v1.2.dex");
-        if (!dex.isFile()) {
-            try (InputStream input = context.getAssets().open(ENGINE_DEX_ASSET);
-                 FileOutputStream output = new FileOutputStream(dex)) {
-                byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                output.getFD().sync();
-            }
+        String[] dexAssets = context.getAssets().list("lspatch-engine");
+        if (dexAssets == null || dexAssets.length == 0) {
+            throw new IOException("The bundled LSPatch DEX is missing.");
         }
+        File dexDirectory = new File(context.getCodeCacheDir(), "lspatch-engine-v1.2");
+        if (!dexDirectory.exists() && !dexDirectory.mkdirs()) {
+            throw new IOException("Could not create the patch engine cache.");
+        }
+        List<String> dexPaths = new ArrayList<>();
+        for (String assetName : dexAssets) {
+            if (!assetName.matches("classes\\d*\\.dex")) continue;
+            File dex = new File(dexDirectory, assetName);
+            if (!dex.isFile()) {
+                try (InputStream input = context.getAssets().open("lspatch-engine/" + assetName);
+                     FileOutputStream output = new FileOutputStream(dex)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    output.getFD().sync();
+                }
+            }
+            dexPaths.add(dex.getAbsolutePath());
+        }
+        if (dexPaths.isEmpty()) throw new IOException("The bundled LSPatch DEX is missing.");
         File optimized = new File(context.getCodeCacheDir(), "lspatch-optimized");
         if (!optimized.exists() && !optimized.mkdirs()) {
             throw new IOException("Could not create the patch engine cache.");
         }
-        return new AssetResourceDexClassLoader(dex.getAbsolutePath(), optimized.getAbsolutePath(),
-                context.getAssets(), context.getClassLoader());
+        return new AssetResourceDexClassLoader(
+                android.text.TextUtils.join(File.pathSeparator, dexPaths),
+                optimized.getAbsolutePath(), context.getAssets(), context.getClassLoader());
     }
 
     private static final class AssetResourceDexClassLoader extends DexClassLoader {
