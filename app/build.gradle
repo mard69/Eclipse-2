@@ -257,7 +257,7 @@ tasks.register('prepareLspatchEngine') {
             }
         }
         def dexNumber = { file ->
-            def matcher = (file.name =~ /^classes(\\d*)\\.dex$/)
+            def matcher = (file.name =~ /^classes(\d*)\.dex$/)
             if (!matcher.matches()) return Integer.MAX_VALUE
             matcher.group(1).isEmpty() ? 1 : Integer.parseInt(matcher.group(1))
         }
