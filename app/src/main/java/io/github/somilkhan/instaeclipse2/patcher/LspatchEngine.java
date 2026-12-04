@@ -147,6 +147,10 @@ public final class LspatchEngine {
             dexPaths.add(dex.getAbsolutePath());
         }
         if (dexPaths.isEmpty()) throw new IOException("The bundled LSPatch DEX is missing.");
+        // AssetManager ordering is not a DEX classpath contract. Sort numerically so
+        // classes10.dex can never be loaded before classes2.dex.
+        Collections.sort(dexPaths, (left, right) ->
+                Integer.compare(dexIndex(left), dexIndex(right)));
         File optimized = new File(context.getCodeCacheDir(), "lspatch-optimized");
         if (!optimized.exists() && !optimized.mkdirs()) {
             throw new IOException("Could not create the patch engine cache.");
@@ -154,6 +158,17 @@ public final class LspatchEngine {
         return new AssetResourceDexClassLoader(
                 android.text.TextUtils.join(File.pathSeparator, dexPaths),
                 optimized.getAbsolutePath(), context.getAssets(), context.getClassLoader());
+    }
+
+    private static int dexIndex(String path) {
+        String name = new File(path).getName();
+        if ("classes.dex".equals(name)) return 1;
+        String number = name.substring("classes".length(), name.length() - ".dex".length());
+        try {
+            return Integer.parseInt(number);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE;
+        }
     }
 
     private static final class AssetResourceDexClassLoader extends DexClassLoader {
