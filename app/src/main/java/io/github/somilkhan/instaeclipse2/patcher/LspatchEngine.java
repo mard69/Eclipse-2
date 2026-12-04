@@ -144,6 +144,11 @@ public final class LspatchEngine {
                     output.getFD().sync();
                 }
             }
+            // Android 14+ rejects dynamically loaded DEX files while their source file
+            // is writable. This also covers files left writable by an earlier app build.
+            if (!dex.setReadable(true, false) || !dex.setWritable(false, false) || dex.canWrite()) {
+                throw new IOException("Could not make the bundled patch engine DEX read-only.");
+            }
             dexPaths.add(dex.getAbsolutePath());
         }
         if (dexPaths.isEmpty()) throw new IOException("The bundled LSPatch DEX is missing.");
