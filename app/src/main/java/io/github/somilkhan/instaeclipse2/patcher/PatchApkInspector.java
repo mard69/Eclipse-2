@@ -32,13 +32,22 @@ public final class PatchApkInspector {
         String expectedVersionName = null;
 
         for (File apk : input.getApkFiles()) {
+            boolean splitApk = isSplitApk(apk);
             PackageInfo info = readPackageInfo(packageManager, apk);
-            if (info == null || info.packageName == null) {
-                throw new IOException("Android could not read " + apk.getName() + ".");
+
+            // Android's archive parser can return null for configuration-only splits
+            // (for example split_config.xxhdpi.apk), because they have no application
+            // component. The base APK is the package metadata authority; validate split
+            // metadata when Android exposes it, but do not mistake a valid config split
+            // for a corrupt APK.
+            if (info == null) {
+                if (splitApk) continue;
+                throw new IOException("Android could not read the Instagram base APK.");
             }
-            if (!PatchInputBundle.TARGET_PACKAGE.equals(info.packageName)) {
+            if (info.packageName == null
+                    || !PatchInputBundle.TARGET_PACKAGE.equals(info.packageName)) {
                 throw new IOException("Selected APK is not Instagram: " + apk.getName()
-                        + " (" + info.packageName + ").");
+                        + (info.packageName == null ? "." : " (" + info.packageName + ")."));
             }
 
             long version = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
@@ -51,13 +60,18 @@ public final class PatchApkInspector {
 
             String signer = signerFingerprint(info);
             if (signer == null || signer.isEmpty()) {
-                throw new IOException("Could not verify the signing certificate for " + apk.getName() + ".");
+                if (splitApk) continue;
+                throw new IOException("Could not verify the signing certificate for the Instagram base APK.");
             }
             if (expectedSigner == null) {
                 expectedSigner = signer;
             } else if (!expectedSigner.equals(signer)) {
                 throw new IOException("The selected APKs have different signing certificates.");
             }
+        }
+
+        if (expectedVersion < 0L || expectedSigner == null) {
+            throw new IOException("The Instagram base APK could not be verified.");
         }
 
         return new Inspection(expectedVersion, expectedVersionName, expectedSigner,
@@ -72,12 +86,18 @@ public final class PatchApkInspector {
             throw new IOException("The patch engine did not return any APKs.");
         }
         String expectedSigner = null;
+        boolean verifiedBase = false;
         for (File apk : outputs) {
             if (apk == null || !apk.isFile() || apk.length() == 0L) {
                 throw new IOException("A patched APK is missing or empty.");
             }
+            boolean splitApk = isSplitApk(apk);
             PackageInfo info = readPackageInfo(context.getPackageManager(), apk);
-            if (info == null || !PatchInputBundle.TARGET_PACKAGE.equals(info.packageName)) {
+            if (info == null) {
+                if (splitApk) continue;
+                throw new IOException("The patch engine returned an unreadable Instagram base APK.");
+            }
+            if (!PatchInputBundle.TARGET_PACKAGE.equals(info.packageName)) {
                 throw new IOException("The patch engine returned an APK that is not Instagram.");
             }
             long version = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
@@ -86,12 +106,17 @@ public final class PatchApkInspector {
             }
             String signer = signerFingerprint(info);
             if (signer == null || signer.isEmpty()) {
+                if (splitApk) continue;
                 throw new IOException("Could not verify the patched APK signing certificate.");
             }
             if (expectedSigner == null) expectedSigner = signer;
             else if (!expectedSigner.equals(signer)) {
                 throw new IOException("The patched APK splits do not share one signing certificate.");
             }
+            if (!splitApk) verifiedBase = true;
+        }
+        if (!verifiedBase || expectedSigner == null) {
+            throw new IOException("The patched Instagram base APK could not be verified.");
         }
     }
 
@@ -101,12 +126,14 @@ public final class PatchApkInspector {
                 ? PackageManager.GET_SIGNING_CERTIFICATES
                 : PackageManager.GET_SIGNATURES;
         try {
-            PackageInfo info = packageManager.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
-            if (info == null) throw new IOException("Invalid APK: " + apk.getName());
-            return info;
+            return packageManager.getPackageArchiveInfo(apk.getAbsolutePath(), flags);
         } catch (RuntimeException e) {
             throw new IOException("Could not inspect " + apk.getName() + ".", e);
         }
+    }
+
+    private static boolean isSplitApk(File apk) {
+        return apk != null && apk.getName().toLowerCase(Locale.ROOT).startsWith("split_");
     }
 
     private static String signerFingerprint(PackageInfo info) throws IOException {
