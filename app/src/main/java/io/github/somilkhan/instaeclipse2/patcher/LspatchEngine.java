@@ -135,15 +135,35 @@ public final class LspatchEngine {
         for (String assetName : dexAssets) {
             if (!assetName.matches("classes\\d*\\.dex")) continue;
             File dex = new File(dexDirectory, assetName);
-            if (!dex.isFile()) {
-                try (InputStream input = context.getAssets().open("lspatch-engine/" + assetName);
-                     FileOutputStream output = new FileOutputStream(dex)) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int read;
-                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                    output.getFD().sync();
+            File temporary = new File(dexDirectory, assetName + ".tmp");
+            byte[] packagedDigest;
+            try (InputStream input = context.getAssets().open("lspatch-engine/" + assetName);
+                 FileOutputStream output = new FileOutputStream(temporary)) {
+                java.security.MessageDigest digest = sha256();
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    digest.update(buffer, 0, read);
+                    output.write(buffer, 0, read);
                 }
+                output.getFD().sync();
+                packagedDigest = digest.digest();
             }
+            if (!isSameDigest(dex, packagedDigest)) {
+                // Never trust an old cache solely because its filename exists. This also
+                // repairs truncated writes and assets changed by an app update.
+                if (dex.exists() && !dex.delete()) {
+                    temporary.delete();
+                    throw new IOException("Could not replace a stale patch engine DEX cache.");
+                }
+                if (!temporary.renameTo(dex)) {
+                    temporary.delete();
+                    throw new IOException("Could not install a verified patch engine DEX cache.");
+                }
+            } else {
+                temporary.delete();
+            }
+            if (dex.length() < 8L) throw new IOException("A bundled patch engine DEX is incomplete.");
             // Android 14+ rejects dynamically loaded DEX files while their source file
             // is writable. This also covers files left writable by an earlier app build.
             if (!dex.setReadable(true, false) || !dex.setWritable(false, false) || dex.canWrite()) {
@@ -163,6 +183,25 @@ public final class LspatchEngine {
         return new AssetResourceDexClassLoader(
                 android.text.TextUtils.join(File.pathSeparator, dexPaths),
                 optimized.getAbsolutePath(), context.getAssets(), context.getClassLoader());
+    }
+
+    private static java.security.MessageDigest sha256() throws IOException {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IOException("SHA-256 is not available on this device.", impossible);
+        }
+    }
+
+    private static boolean isSameDigest(File file, byte[] expected) throws IOException {
+        if (!file.isFile() || file.length() == 0L) return false;
+        java.security.MessageDigest digest = sha256();
+        try (InputStream input = new FileInputStream(file)) {
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        return java.security.MessageDigest.isEqual(expected, digest.digest());
     }
 
     private static int dexIndex(String path) {

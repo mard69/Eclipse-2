@@ -35,13 +35,16 @@ public final class PatchApkInspector {
             boolean splitApk = isSplitApk(apk);
             PackageInfo info = readPackageInfo(packageManager, apk);
 
-            // Android's archive parser can return null for configuration-only splits
-            // (for example split_config.xxhdpi.apk), because they have no application
-            // component. The base APK is the package metadata authority; validate split
-            // metadata when Android exposes it, but do not mistake a valid config split
-            // for a corrupt APK.
+            // AOSP documents a split APK as a package component that is not meaningful
+            // alone; getPackageArchiveInfo may therefore fail to parse one. For files
+            // provided by PackageManager from the installed Instagram package, the OS has
+            // already assembled the installed set. Do not extend that exception to
+            // arbitrary user archives merely because an attacker chose a split_ filename.
             if (info == null) {
-                if (splitApk) continue;
+                if (mayAcceptUnparsedSplit(input, apk)) continue;
+                if (splitApk) {
+                    throw new IOException("Android could not verify this split APK. Try using the installed Instagram source instead.");
+                }
                 throw new IOException("Android could not read the Instagram base APK.");
             }
             if (info.packageName == null
@@ -94,6 +97,9 @@ public final class PatchApkInspector {
             boolean splitApk = isSplitApk(apk);
             PackageInfo info = readPackageInfo(context.getPackageManager(), apk);
             if (info == null) {
+                // Output splits are produced from the exact input set and each is still
+                // required to be a non-empty APK archive. PackageInstaller validates the
+                // complete package/signer/version relationship at commit time.
                 if (splitApk) continue;
                 throw new IOException("The patch engine returned an unreadable Instagram base APK.");
             }
@@ -134,6 +140,10 @@ public final class PatchApkInspector {
 
     private static boolean isSplitApk(File apk) {
         return apk != null && apk.getName().toLowerCase(Locale.ROOT).startsWith("split_");
+    }
+
+    static boolean mayAcceptUnparsedSplit(PatchInputBundle.PatchInputSet input, File apk) {
+        return input != null && input.isFromInstalledPackage() && isSplitApk(apk);
     }
 
     private static String signerFingerprint(PackageInfo info) throws IOException {

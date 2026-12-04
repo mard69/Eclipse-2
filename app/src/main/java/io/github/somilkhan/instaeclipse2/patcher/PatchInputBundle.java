@@ -117,7 +117,7 @@ public final class PatchInputBundle {
             if (bBase && !aBase) return 1;
             return a.getName().compareToIgnoreCase(b.getName());
         });
-        return new PatchInputSet(apkFiles, totalBytes);
+        return new PatchInputSet(apkFiles, totalBytes, false);
     }
 
     /**
@@ -164,7 +164,7 @@ public final class PatchInputBundle {
             validateApkArchive(new File(outputDirectory, name));
             staged.add(new File(outputDirectory, name));
         }
-        return new PatchInputSet(staged, totalBytes);
+        return new PatchInputSet(staged, totalBytes, true);
     }
 
     private static void clearApkFiles(File directory) throws IOException {
@@ -248,15 +248,18 @@ public final class PatchInputBundle {
     public static final class PatchInputSet {
         private final List<File> apkFiles;
         private final long totalBytes;
+        private final boolean fromInstalledPackage;
 
-        private PatchInputSet(List<File> apkFiles, long totalBytes) {
+        private PatchInputSet(List<File> apkFiles, long totalBytes, boolean fromInstalledPackage) {
             this.apkFiles = Collections.unmodifiableList(new ArrayList<>(apkFiles));
             this.totalBytes = totalBytes;
+            this.fromInstalledPackage = fromInstalledPackage;
         }
 
         public List<File> getApkFiles() { return apkFiles; }
         public File getBaseApk() { return apkFiles.get(0); }
         public long getTotalBytes() { return totalBytes; }
         public int getApkCount() { return apkFiles.size(); }
+        boolean isFromInstalledPackage() { return fromInstalledPackage; }
     }
 }

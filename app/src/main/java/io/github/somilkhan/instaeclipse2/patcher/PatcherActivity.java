@@ -12,6 +12,7 @@ import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -41,8 +42,13 @@ public final class PatcherActivity extends AppCompatActivity {
     private static final int REQUEST_OUTPUT = 4102;
     private static final String ACTION_INSTALL_STATUS = "io.github.somilkhan.instaeclipse2.PATCH_INSTALL_STATUS";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
+    private final String workspaceId = java.util.UUID.randomUUID().toString();
     private TextView status;
     private TextView details;
+    private TextView logToggle;
+    private TextView technicalLog;
+    private final java.util.ArrayDeque<String> recentLogs = new java.util.ArrayDeque<>();
+    private ProgressBar progressIndicator;
     private MaterialButton chooseButton;
     private MaterialButton installedButton;
     private MaterialButton patchButton;
@@ -130,6 +136,25 @@ public final class PatcherActivity extends AppCompatActivity {
         status = text("Choose a complete Instagram APK or split bundle to begin.", 14, R.color.ie_on_surface);
         status.setPadding(0, dp(8), 0, dp(12));
         progressBody.addView(status);
+        progressIndicator = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressIndicator.setIndeterminate(true);
+        progressIndicator.setVisibility(View.GONE);
+        progressBody.addView(progressIndicator, matchWrap());
+        logToggle = text("Show technical log", 13, R.color.ie_on_surface_variant);
+        logToggle.setPadding(0, dp(8), 0, dp(8));
+        logToggle.setFocusable(true);
+        logToggle.setClickable(true);
+        logToggle.setContentDescription("Show or hide technical patch log");
+        technicalLog = text("", 12, R.color.ie_on_surface_variant);
+        technicalLog.setVisibility(View.GONE);
+        technicalLog.setTextIsSelectable(true);
+        logToggle.setOnClickListener(v -> {
+            boolean show = technicalLog.getVisibility() != View.VISIBLE;
+            technicalLog.setVisibility(show ? View.VISIBLE : View.GONE);
+            logToggle.setText(show ? "Hide technical log" : "Show technical log");
+        });
+        progressBody.addView(logToggle);
+        progressBody.addView(technicalLog);
         patchButton = button("Patch with Eclipse 2", true);
         patchButton.setEnabled(false);
         patchButton.setOnClickListener(v -> runPatch());
@@ -159,10 +184,10 @@ public final class PatcherActivity extends AppCompatActivity {
                 if (app.splitSourceDirs != null) {
                     for (String split : app.splitSourceDirs) sources.add(new File(split));
                 }
-                File workspace = new File(getCacheDir(), "patch-input");
+                File workspace = workspace("input");
                 PatchInputBundle.PatchInputSet staged = PatchInputBundle.stageInstalled(sources, workspace);
                 PatchApkInspector.Inspection inspection = PatchApkInspector.inspect(this, staged);
-                runOnUiThread(() -> {
+                postUi(() -> {
                     inputSet = staged;
                     outputs = null;
                     details.setText("Installed Instagram  ·  " + inspection.getApkCount()
@@ -174,7 +199,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     setBusy(false);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> {
+                postUi(() -> {
                     status.setText("Could not read installed Instagram: " + safe(e.getMessage()));
                     setBusy(false);
                 });
@@ -208,10 +233,10 @@ public final class PatcherActivity extends AppCompatActivity {
             File source = new File(getCacheDir(), "patch-source-" + System.nanoTime() + suffix(name));
             try {
                 copyDocumentBounded(uri, source);
-                File workspace = new File(getCacheDir(), "patch-input");
+                File workspace = workspace("input");
                 PatchInputBundle.PatchInputSet staged = PatchInputBundle.extract(source, name, workspace);
                 PatchApkInspector.Inspection inspection = PatchApkInspector.inspect(this, staged);
-                runOnUiThread(() -> {
+                postUi(() -> {
                     inputSet = staged;
                     outputs = null;
                     details.setText(name + "  ·  " + inspection.getApkCount() + " APK(s)  ·  Instagram " + safe(inspection.getVersionName()));
@@ -222,7 +247,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     setBusy(false);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> {
+                postUi(() -> {
                     status.setText("Could not use this file: " + safe(e.getMessage()));
                     setBusy(false);
                 });
@@ -236,25 +261,43 @@ public final class PatcherActivity extends AppCompatActivity {
 
     private void runPatch() {
         if (inputSet == null) return;
+        // The previous outputs are removed below. Drop their references before doing so, so a
+        // failed retry can never leave stale export/install actions enabled.
+        outputs = null;
+        exportButton.setEnabled(false);
+        installButton.setEnabled(false);
         setBusy(true);
         patchButton.setText("Patching…");
-        status.setText("Preparing isolated LSPatch engine…");
+        status.setText("Patching Instagram… Expand the technical log for engine output.");
+        recentLogs.clear();
+        technicalLog.setText("");
+        PatchInputBundle.PatchInputSet selectedInput = inputSet;
         executor.execute(() -> {
             try {
-                File outputDir = new File(getCacheDir(), "patch-output");
+                File outputDir = workspace("output");
                 clearDirectory(outputDir);
-                List<File> patched = LspatchEngine.patch(this, inputSet, outputDir,
-                        line -> runOnUiThread(() -> status.setText(line)));
-                runOnUiThread(() -> {
+                List<File> patched = LspatchEngine.patch(this, selectedInput, outputDir,
+                        line -> postUi(() -> appendEngineLog(line)));
+                postUi(() -> {
                     outputs = patched;
                     status.setText("Patch complete. " + patched.size() + " APK file(s) are ready to export.");
+                    exportButton.setText(patched.size() == 1 ? "Export patched APK" : "Export patched bundle");
                     exportButton.setEnabled(true);
                     installButton.setEnabled(true);
                     patchButton.setText("Patch again");
                     setBusy(false);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> {
+                // Cleanup partial artifacts too; a later UI refresh must not discover them as
+                // a successful result. LSPatch's force-overwrite option remains disabled.
+                try { clearDirectory(workspace("output")); }
+                catch (Exception cleanupError) {
+                    android.util.Log.w("Eclipse2Patcher", "Could not remove partial patch output", cleanupError);
+                }
+                postUi(() -> {
+                    outputs = null;
+                    exportButton.setEnabled(false);
+                    installButton.setEnabled(false);
                     status.setText("Patching failed: " + safe(e.getMessage()));
                     patchButton.setText("Retry patch");
                     setBusy(false);
@@ -315,7 +358,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     PendingIntent pending = PendingIntent.getActivity(this, sessionId, callback, flags);
                     session.commit(pending.getIntentSender());
                 }
-                runOnUiThread(() -> {
+                postUi(() -> {
                     status.setText("Android installer started. Confirm the prompt to continue.");
                     setBusy(false);
                 });
@@ -324,7 +367,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     try { installer.abandonSession(sessionId); } catch (Exception ignored) {}
                 }
                 String message = safe(e.getMessage());
-                runOnUiThread(() -> {
+                postUi(() -> {
                     status.setText("Could not start installation: " + message);
                     setBusy(false);
                 });
@@ -336,8 +379,10 @@ public final class PatcherActivity extends AppCompatActivity {
         if (outputs == null || outputs.isEmpty()) return;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/zip");
-        intent.putExtra(Intent.EXTRA_TITLE, "Eclipse2-Instagram-patched.zip");
+        boolean singleApk = outputs.size() == 1;
+        intent.setType(singleApk ? "application/vnd.android.package-archive" : "application/zip");
+        intent.putExtra(Intent.EXTRA_TITLE, singleApk
+                ? "Eclipse2-Instagram-patched.apk" : "Eclipse2-Instagram-patched.zip");
         startActivityForResult(intent, REQUEST_OUTPUT);
     }
 
@@ -350,24 +395,35 @@ public final class PatcherActivity extends AppCompatActivity {
             try {
                 OutputStream opened = getContentResolver().openOutputStream(uri);
                 if (opened == null) throw new java.io.IOException("Could not create the export file.");
-                try (OutputStream raw = opened; ZipOutputStream zip = new ZipOutputStream(raw)) {
+                try (OutputStream raw = opened) {
                     byte[] buffer = new byte[64 * 1024];
-                    for (File file : result) {
-                        zip.putNextEntry(new ZipEntry(file.getName()));
-                        try (InputStream in = new java.io.FileInputStream(file)) {
+                    if (result.size() == 1) {
+                        try (InputStream in = new FileInputStream(result.get(0))) {
                             int read;
-                            while ((read = in.read(buffer)) != -1) zip.write(buffer, 0, read);
+                            while ((read = in.read(buffer)) != -1) raw.write(buffer, 0, read);
                         }
-                        zip.closeEntry();
+                    } else {
+                        try (ZipOutputStream zip = new ZipOutputStream(raw)) {
+                            for (File file : result) {
+                                zip.putNextEntry(new ZipEntry(file.getName()));
+                                try (InputStream in = new FileInputStream(file)) {
+                                    int read;
+                                    while ((read = in.read(buffer)) != -1) zip.write(buffer, 0, read);
+                                }
+                                zip.closeEntry();
+                            }
+                            zip.finish();
+                        }
                     }
-                    zip.finish();
                 }
-                runOnUiThread(() -> {
-                    status.setText("Export complete. Install the APK set with a compatible split-APK installer.");
+                postUi(() -> {
+                    status.setText(result.size() == 1
+                            ? "APK export complete. Open it to install, subject to Android’s signature and installer checks."
+                            : "Bundle export complete. Install the APK set with a compatible split-APK installer.");
                     setBusy(false);
                 });
             } catch (Exception e) {
-                runOnUiThread(() -> {
+                postUi(() -> {
                     status.setText("Export failed: " + safe(e.getMessage()));
                     setBusy(false);
                 });
@@ -411,6 +467,10 @@ public final class PatcherActivity extends AppCompatActivity {
         }
     }
 
+    private File workspace(String name) {
+        return new File(new File(new File(getCacheDir(), "patcher"), workspaceId), name);
+    }
+
     private String displayName(Uri uri) {
         try (Cursor c = getContentResolver().query(uri, null, null, null, null)) {
             if (c != null && c.moveToFirst()) {
@@ -429,11 +489,27 @@ public final class PatcherActivity extends AppCompatActivity {
     private static String safe(String value) { return value == null || value.trim().isEmpty() ? "Unknown error" : value; }
 
     private void setBusy(boolean busy) {
+        progressIndicator.setVisibility(busy ? View.VISIBLE : View.GONE);
         chooseButton.setEnabled(!busy);
         installedButton.setEnabled(!busy);
         patchButton.setEnabled(!busy && inputSet != null);
         exportButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
         installButton.setEnabled(!busy && outputs != null && !outputs.isEmpty());
+    }
+
+    private void postUi(Runnable action) {
+        if (isFinishing() || isDestroyed()) return;
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) action.run();
+        });
+    }
+
+    private void appendEngineLog(String line) {
+        recentLogs.addLast(line);
+        while (recentLogs.size() > 100) recentLogs.removeFirst();
+        StringBuilder text = new StringBuilder();
+        for (String entry : recentLogs) text.append(entry).append('\n');
+        technicalLog.setText(text.toString());
     }
 
     private GlassCardView card() {

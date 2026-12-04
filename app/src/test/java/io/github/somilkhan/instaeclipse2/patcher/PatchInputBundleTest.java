@@ -25,6 +25,7 @@ public class PatchInputBundleTest {
         assertEquals(1, result.getApkCount());
         assertEquals("base.apk", result.getBaseApk().getName());
         assertTrue(result.getTotalBytes() > 0);
+        assertTrue(!result.isFromInstalledPackage());
     }
 
     @Test public void stagesBaseAndSplitFromNestedApksBundle() throws Exception {
@@ -85,6 +86,19 @@ public class PatchInputBundleTest {
         assertEquals("base.apk", result.getApkFiles().get(0).getName());
         assertEquals("split_config.arm64_v8a.apk", result.getApkFiles().get(1).getName());
         assertEquals("split_config.xxhdpi.apk", result.getApkFiles().get(2).getName());
+        assertTrue(result.isFromInstalledPackage());
+        assertTrue(PatchApkInspector.mayAcceptUnparsedSplit(result, result.getApkFiles().get(1)));
+    }
+
+    @Test public void userBundleCannotBypassSplitMetadataValidationByFilename() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "untrusted-split.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "base.apk");
+            addApk(zip, "split_config.xxhdpi.apk");
+        }
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.extract(bundle,
+                "untrusted-split.apks", temporaryFolder.newFolder("untrusted-split-out"));
+        assertTrue(!PatchApkInspector.mayAcceptUnparsedSplit(result, result.getApkFiles().get(1)));
     }
 
     @Test public void rejectsUnsupportedFileType() throws Exception {
@@ -109,6 +123,58 @@ public class PatchInputBundleTest {
         } catch (IOException expected) {
             assertTrue(expected.getMessage().contains("no base APK"));
         }
+    }
+
+    @Test public void rejectsCorruptApkArchiveInsideBundle() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "corrupt.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            zip.putNextEntry(new ZipEntry("base.apk"));
+            zip.write(new byte[]{1, 2, 3, 4});
+            zip.closeEntry();
+        }
+        try {
+            PatchInputBundle.extract(bundle, "corrupt.apks", temporaryFolder.newFolder("corrupt-out"));
+            fail("Expected corrupt APK archive to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("damaged"));
+        }
+    }
+
+    @Test public void rejectsDuplicateNamesAfterNestedPathsAreFlattened() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "duplicates.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "base.apk");
+            addApk(zip, "nested/split_config.en.apk");
+            addApk(zip, "split_config.en.apk");
+        }
+        try {
+            PatchInputBundle.extract(bundle, "duplicates.apks", temporaryFolder.newFolder("duplicates-out"));
+            fail("Expected duplicate normalized filename to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("duplicate"));
+        }
+    }
+
+    @Test public void flattensTraversalLikeEntryWithoutEscapingWorkspace() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "traversal.xapk");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "../../com.instagram.android.apk");
+            addApk(zip, "../../config.xxhdpi.apk");
+        }
+        File out = temporaryFolder.newFolder("traversal-out");
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.extract(bundle, "traversal.xapk", out);
+        assertEquals("com.instagram.android.apk", result.getBaseApk().getName());
+        assertTrue(new File(out, "split_config.xxhdpi.apk").isFile());
+        assertTrue(!new File(temporaryFolder.getRoot(), "com.instagram.android.apk").exists());
+    }
+
+    @Test public void clearsOldStagedApksBeforeExtractingNewInput() throws Exception {
+        File out = temporaryFolder.newFolder("stale-out");
+        File stale = new File(out, "split_config.old.apk");
+        try (FileOutputStream output = new FileOutputStream(stale)) { output.write(1); }
+        PatchInputBundle.extract(fakeApk("new.apk"), "new.apk", out);
+        assertTrue(new File(out, "base.apk").isFile());
+        assertTrue(!stale.exists());
     }
 
     private File fakeApk(String name) throws IOException {
