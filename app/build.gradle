@@ -256,9 +256,15 @@ tasks.register('prepareLspatchEngine') {
                         '--output', dexDir.absolutePath, classJar.absolutePath
             }
         }
+        def dexNumber = { file ->
+            def matcher = (file.name =~ /^classes(\\d*)\\.dex$/)
+            if (!matcher.matches()) return Integer.MAX_VALUE
+            matcher.group(1).isEmpty() ? 1 : Integer.parseInt(matcher.group(1))
+        }
+        // Keep DEX classpath order numeric (classes2 before classes10).
         def generatedDex = dexDir.listFiles()?.findAll {
             it.isFile() && it.name ==~ 'classes\\d*\\.dex'
-        }?.sort { a, b -> a.name <=> b.name } ?: []
+        }?.sort { a, b -> dexNumber(a) <=> dexNumber(b) } ?: []
         def allDex = generatedDex + embeddedDex
         if (allDex.isEmpty()) {
             throw new GradleException('D8 and the LSPatch archive produced no engine DEX files.')
