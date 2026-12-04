@@ -271,20 +271,33 @@ public final class PatcherActivity extends AppCompatActivity {
         }
         setBusy(true);
         status.setText("Preparing Android package installer…");
-        List<File> filesToInstall = outputs;
+        List<File> filesToInstall = new ArrayList<>(outputs);
+        List<File> stagedInputs = new ArrayList<>(inputSet.getApkFiles());
         executor.execute(() -> {
             PackageInstaller installer = getPackageManager().getPackageInstaller();
             int sessionId = -1;
             try {
+                if (filesToInstall.size() != stagedInputs.size() || stagedInputs.isEmpty()) {
+                    throw new java.io.IOException("The patched APK set no longer matches its staged inputs.");
+                }
                 PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
                         PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 params.setAppPackageName(PatchInputBundle.TARGET_PACKAGE);
                 sessionId = installer.createSession(params);
                 try (PackageInstaller.Session session = installer.openSession(sessionId)) {
                     byte[] buffer = new byte[64 * 1024];
-                    for (File apk : filesToInstall) {
+                    for (int index = 0; index < filesToInstall.size(); index++) {
+                        File apk = filesToInstall.get(index);
+                        String installerName = stagedInputs.get(index).getName();
+                        // PackageInstaller requires the canonical base.apk / split_<name>.apk
+                        // entry names. LSPatch appends its version suffix to output filenames,
+                        // so never pass apk.getName() directly to Session.openWrite().
+                        if (index == 0 ? !"base.apk".equals(installerName)
+                                : !installerName.startsWith("split_")) {
+                            throw new java.io.IOException("The staged APK set has invalid base/split filenames.");
+                        }
                         try (InputStream input = new FileInputStream(apk);
-                             OutputStream output = session.openWrite(apk.getName(), 0, apk.length())) {
+                             OutputStream output = session.openWrite(installerName, 0, apk.length())) {
                             int read;
                             while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
                             session.fsync(output);
