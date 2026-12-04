@@ -289,9 +289,9 @@ public final class PatcherActivity extends AppCompatActivity {
                     for (int index = 0; index < filesToInstall.size(); index++) {
                         File apk = filesToInstall.get(index);
                         String installerName = stagedInputs.get(index).getName();
-                        // PackageInstaller requires the canonical base.apk / split_<name>.apk
-                        // entry names. LSPatch appends its version suffix to output filenames,
-                        // so never pass apk.getName() directly to Session.openWrite().
+                        // Use the staged source name as a stable, unique session entry name.
+                        // PackageInstaller reads split identity from each APK's manifest; the
+                        // session entry name itself is not the source of split metadata.
                         if (index == 0 ? !"base.apk".equals(installerName)
                                 : !installerName.startsWith("split_")) {
                             throw new java.io.IOException("The staged APK set has invalid base/split filenames.");
@@ -343,9 +343,9 @@ public final class PatcherActivity extends AppCompatActivity {
         setBusy(true);
         status.setText("Exporting patched APK bundle…");
         executor.execute(() -> {
-            try (OutputStream raw = getContentResolver().openOutputStream(uri);
-                 ZipOutputStream zip = new ZipOutputStream(raw)) {
-                if (raw == null) throw new java.io.IOException("Could not create the export file.");
+            OutputStream opened = getContentResolver().openOutputStream(uri);
+            if (opened == null) throw new java.io.IOException("Could not create the export file.");
+            try (OutputStream raw = opened; ZipOutputStream zip = new ZipOutputStream(raw)) {
                 byte[] buffer = new byte[64 * 1024];
                 for (File file : result) {
                     zip.putNextEntry(new ZipEntry(file.getName()));
