@@ -102,6 +102,10 @@ public final class LspatchEngine {
                 return Collections.unmodifiableList(outputs);
             } catch (InvocationTargetException e) {
                 Throwable cause = e.getCause() != null ? e.getCause() : e;
+                Log.e(TAG, "LSPatch invocation failed", cause);
+                if (listener != null) {
+                    listener.onLog("Failure details: " + PatchFailureDetails.summarize(cause));
+                }
                 if (cause instanceof Exception) throw (Exception) cause;
                 throw new IOException("LSPatch failed unexpectedly.", cause);
             } catch (ReflectiveOperationException e) {

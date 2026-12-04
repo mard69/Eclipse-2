@@ -298,7 +298,7 @@ public final class PatcherActivity extends AppCompatActivity {
                     outputs = null;
                     exportButton.setEnabled(false);
                     installButton.setEnabled(false);
-                    status.setText("Patching failed: " + safe(e.getMessage()));
+                    status.setText("Patching failed: " + PatchFailureDetails.summarize(e));
                     patchButton.setText("Retry patch");
                     setBusy(false);
                 });
