@@ -347,19 +347,21 @@ public final class PatcherActivity extends AppCompatActivity {
         setBusy(true);
         status.setText("Exporting patched APK bundle…");
         executor.execute(() -> {
-            OutputStream opened = getContentResolver().openOutputStream(uri);
-            if (opened == null) throw new java.io.IOException("Could not create the export file.");
-            try (OutputStream raw = opened; ZipOutputStream zip = new ZipOutputStream(raw)) {
-                byte[] buffer = new byte[64 * 1024];
-                for (File file : result) {
-                    zip.putNextEntry(new ZipEntry(file.getName()));
-                    try (InputStream in = new java.io.FileInputStream(file)) {
-                        int read;
-                        while ((read = in.read(buffer)) != -1) zip.write(buffer, 0, read);
+            try {
+                OutputStream opened = getContentResolver().openOutputStream(uri);
+                if (opened == null) throw new java.io.IOException("Could not create the export file.");
+                try (OutputStream raw = opened; ZipOutputStream zip = new ZipOutputStream(raw)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    for (File file : result) {
+                        zip.putNextEntry(new ZipEntry(file.getName()));
+                        try (InputStream in = new java.io.FileInputStream(file)) {
+                            int read;
+                            while ((read = in.read(buffer)) != -1) zip.write(buffer, 0, read);
+                        }
+                        zip.closeEntry();
                     }
-                    zip.closeEntry();
+                    zip.finish();
                 }
-                zip.finish();
                 runOnUiThread(() -> {
                     status.setText("Export complete. Install the APK set with a compatible split-APK installer.");
                     setBusy(false);
