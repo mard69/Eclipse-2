@@ -146,6 +146,8 @@ public final class PatcherActivity extends AppCompatActivity {
     }
 
     private void stageInstalledInstagram() {
+        inputSet = null;
+        outputs = null;
         setBusy(true);
         status.setText("Reading installed Instagram APKs…");
         executor.execute(() -> {
@@ -197,6 +199,8 @@ public final class PatcherActivity extends AppCompatActivity {
     }
 
     private void stageInput(Uri uri) {
+        inputSet = null;
+        outputs = null;
         setBusy(true);
         status.setText("Copying and validating selected APKs…");
         executor.execute(() -> {
