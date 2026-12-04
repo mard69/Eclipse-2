@@ -72,6 +72,21 @@ public class PatchInputBundleTest {
                 "split_config.xxhdpi.apk").isFile());
     }
 
+    @Test public void stagesInstalledBaseAndSplitsInInstallerOrder() throws Exception {
+        File base = fakeApk("package-base.apk");
+        File abi = fakeApk("split_config.arm64_v8a.apk");
+        File density = fakeApk("split_config.xxhdpi.apk");
+
+        PatchInputBundle.PatchInputSet result = PatchInputBundle.stageInstalled(
+                java.util.Arrays.asList(base, abi, density),
+                temporaryFolder.newFolder("installed-out"));
+
+        assertEquals(3, result.getApkCount());
+        assertEquals("base.apk", result.getApkFiles().get(0).getName());
+        assertEquals("split_config.arm64_v8a.apk", result.getApkFiles().get(1).getName());
+        assertEquals("split_config.xxhdpi.apk", result.getApkFiles().get(2).getName());
+    }
+
     @Test public void rejectsUnsupportedFileType() throws Exception {
         File source = temporaryFolder.newFile("instagram.zip");
         try {
