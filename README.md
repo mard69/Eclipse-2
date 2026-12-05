@@ -32,14 +32,15 @@ Eclipse 2 is an Xposed module for Instagram on Android 9 and newer, built on the
 
 ## What's new in 0.10.0
 
-- **Modern framework.** Eclipse 2 now runs on libxposed API 102, with no legacy Xposed code left in the APK. You need a current framework; see [Installation](#installation).
-- **Confirm before follow, unfollow or cancelling a request.** This is optional and off by default.
-- **13 new switches, each marked "New".** Hide DM composer buttons (camera, gallery, voice, sticker) and profile tabs (Reels, Reposts, Tagged), plus a new Gestures section: turn off pull to refresh, tab swipes, Home re-tap reload, pinch zoom and long-press previews, and let Back on Home close Instagram.
-- **Regrouped menu.** Privacy, Messages, Browsing, Media, Personal and Eclipse, in the same order in Instagram and the companion app.
-- **Crash-safe hook loader.** A feature that crashes Instagram twice is paused on its own, and repeated crashes right after start switch to safe mode. Check it under Eclipse → Hook health.
-- **Search in the Eclipse menu.** Type a few letters to jump to any setting.
-- **Built-in updates.** The companion app shows what's new, downloads the update and checks it, and Android asks you before anything is installed. See [Updates](#updates).
-- **Easier to use.** Every button is at least 48dp, text has proper contrast in both themes, and nothing clips at large font sizes.
+- **libxposed API 102.** The module has moved off the legacy Xposed API. Use a compatible Vector, LSPosed or LSPatch build (see [Installation](#installation)).
+- **Redesigned Eclipse menu.** Full-page layout, search, List/Grid views, section descriptions and counts, and pinned Backup, About and Advanced actions.
+- **More Instagram controls.** New privacy, messaging, feed, profile and gesture options; new switches are off by default.
+- **Theme library.** Eight named themes—Porcelain, Ocean, Midnight, Pastel, Forest, Earth, Amber and Slate—with light and dark palettes.
+- **Safer hook handling.** Per-feature isolation, diagnostics, startup lookup caching and crash-aware pause/safe-mode behavior.
+- **Built-in update manager.** Open Help → About → Check for updates to review release notes, choose the release channel, download with progress/cancel, and verify the APK before Android's confirmation screen.
+- **Community and accessibility.** GitHub and Telegram links in Help, plus larger touch targets and improved TalkBack support.
+
+**Validation status:** the companion app's Help → About updater entry and Update Manager screen have been confirmed on a POCO device. Instagram-side hooks and the updater's complete download/install path are not yet marked device-tested. See [Compatibility](#compatibility) and the [device test checklist](docs/testing/DEVICE_TEST_SCRIPTS.md).
 
 Full details are in the [changelog](CHANGELOG.md).
 
@@ -346,7 +347,7 @@ All chat tools live in one Eclipse 2 button in the chat header, next to the back
 |---|---|
 | **Release target** | Instagram `457.0.0.55.73` (stable), hooks checked offline, not device-tested yet |
 | **Also checked offline** | Instagram `458.0.0.0.67` (alpha), not device-tested yet |
-| **Device-tested** | None yet for this release |
+| **Device-tested** | Companion app only: Help → About updater entry and Update Manager screen. Instagram hooks are not device-tested yet. |
 | **Also works in** | Instafel and InstaAlpha, including their clone apps |
 | **Get a checked version** | [457.0.0.55.73 (stable)](https://www.apkmirror.com/apk/instagram/instagram-instagram/instagram-457-0-0-55-73-release/) or [458.0.0.0.67 (alpha)](https://www.apkmirror.com/apk/instagram/instagram-instagram/instagram-458-0-0-0-67-release/) on APKMirror |
 | **Survives updates** | Yes, DexKit finds what it needs at runtime |
@@ -397,7 +398,7 @@ There is also a [step by step guide](https://t.me/Eclipse2discussion) in the com
 Open the companion app and go to **Help → About → Check for updates**. The app also checks by itself when you open it, at most every 6 hours.
 
 - You see your version, the latest version and the full release notes before you download anything.
-- Stable releases only, unless you turn on **Include pre-releases**.
+- The channel switch follows the GitHub release's pre-release flag. The `v0.10.0-beta.1` build is intentionally published as a normal release so existing stable-channel users can discover the upgrade; its beta tag still identifies its testing status.
 - The download comes only from this repository's GitHub Releases. Before you can install it, the app checks its SHA-256 against the published checksum, then checks that it is Eclipse 2, newer than what you have, and signed with the same key. If any check fails, the file is deleted.
 - Android shows its own install screen, and nothing installs without your tap. The first time, Android asks you to allow "install unknown apps" for Eclipse 2, and the app explains why.
 - Tap **Later** and the prompt stays away for 3 days, unless a newer release comes out.
