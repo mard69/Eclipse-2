@@ -1,9 +1,7 @@
 # Companion app QA (Phase 4)
 
 Scope: the Eclipse 2 companion app (the launcher UI, not the Instagram hooks).
-Evidence levels follow the handoff ladder. Nothing here is DEVICE-TESTED yet:
-every device row is `NOT RUN (no device)` and `HANDED OFF` to
-[`docs/testing/DEVICE_TEST_SCRIPTS.md`](../testing/DEVICE_TEST_SCRIPTS.md) (added in the Phase 5 PR).
+Evidence levels follow the handoff ladder. The 2026-12-05 owner report confirms only the Help → About updater entry and Update Manager screen on a POCO device. All other physical-device checks remain `NOT RUN` / `HANDED OFF` to [`docs/testing/DEVICE_TEST_SCRIPTS.md`](../testing/DEVICE_TEST_SCRIPTS.md).
 
 ## Screen and flow inventory
 
@@ -14,7 +12,17 @@ every device row is `NOT RUN (no device)` and `HANDED OFF` to
 | Logs | Tab 3 | Live log, filter, copy/share (redacted), clear |
 | Help | Tab 4 | Get help (GitHub Issues), Community (Star, Telegram, Phase 5), About (version, source, updates in Phase 5) |
 | Backup / restore | Features → settings | Export / import JSON |
-| Update prompt | App start | Phase 5 replaces VersionCheckUtility with the update manager |
+| Update prompt | App start | Startup check and snooze policy; physical prompt flow still needs device verification |
+| Update manager | Help → About → Check for updates | Release metadata, changelog, channel toggle and update actions |
+
+## Device evidence (2026-12-05)
+
+| Check | Device evidence | Result | Scope |
+|---|---|---|---|
+| Help → About updater entry | Owner screenshot shows the full-width **Check for updates** button inside the About card | PASS | Entry visibility and placement only |
+| Open Update Manager | Owner screenshot shows installed/latest versions, status, channel toggle, Check now/Releases actions and rendered changelog | PASS | Screen opens and renders; no download/install claim |
+| APK download, checksum/signature verification and Android installer | Not demonstrated in the supplied device report | NOT RUN | Still requires a dedicated device pass |
+| Instagram API 102 hooks and injected UI | Not demonstrated in the supplied device report | NOT RUN | Must not be called device-tested |
 
 ## Test matrix
 
