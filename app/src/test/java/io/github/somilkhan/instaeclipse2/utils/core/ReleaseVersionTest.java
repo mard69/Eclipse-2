@@ -46,8 +46,8 @@ public class ReleaseVersionTest {
             assertTrue("CHANGELOG target " + m.group(1) + " must be in IgCompat.CHECKED_OFFLINE or DEVICE_TESTED",
                     IgCompat.isVerified(IgCompat.classify(m.group(1))));
         } else {
-            assertTrue("release heading must identify its Instagram target or be a dated version heading",
-                    first.matches("## \\d+\\.\\d+\\.\\d+.*"));
+            assertTrue("release heading must identify a verified Instagram target or use the exact dated format",
+                    first.matches("## \\d+\\.\\d+\\.\\d+ - \\d{4}-\\d{2}-\\d{2}"));
         }
     }
 
