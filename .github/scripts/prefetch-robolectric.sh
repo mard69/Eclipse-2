@@ -24,12 +24,18 @@ for v in "${VERSIONS[@]}"; do
   for ext in jar pom; do
     file="${dir}/${name}.${ext}"
     url="${BASE}/${v}/${name}.${ext}"
+    # A restored Actions cache already contains the checksum sidecar. Validate locally
+    # first; do not hit Maven Central for a checksum on every cache hit (429s can block all tests).
+    if [[ -s "${file}" && -s "${file}.sha512" ]]; then
+      want="$(tr -d ' \n' < "${file}.sha512" | cut -c1-128)"
+      if [[ -n "${want}" && "$(sha512sum "${file}" | cut -d' ' -f1)" == "${want}" ]]; then
+        echo "cached  ${name}.${ext}"
+        continue
+      fi
+    fi
+
     curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "${file}.sha512" "${url}.sha512"
     want="$(tr -d ' \n' < "${file}.sha512" | cut -c1-128)"
-    if [[ -f "${file}" ]] && [[ "$(sha512sum "${file}" | cut -d' ' -f1)" == "${want}" ]]; then
-      echo "cached  ${name}.${ext}"
-      continue
-    fi
     echo "fetch   ${name}.${ext}"
     curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 -o "${file}.part" "${url}"
     got="$(sha512sum "${file}.part" | cut -d' ' -f1)"
