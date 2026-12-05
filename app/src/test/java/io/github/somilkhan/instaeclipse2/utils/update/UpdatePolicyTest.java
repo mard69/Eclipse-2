@@ -49,6 +49,22 @@ public class UpdatePolicyTest {
         assertEquals(ApkCheck.Result.OK, ApkCheck.check("a", "a", p, 25, Collections.singleton("pp"), p, 24, OWN, Collections.singleton("pp")));
     }
 
+
+    @Test public void releaseSelectionRespectsStableAndPrereleaseChannels() {
+        String releases = "["
+                + "{\"tag_name\":\"v0.10.0-beta.1\",\"prerelease\":true},"
+                + "{\"tag_name\":\"v0.10.0\",\"prerelease\":false}"
+                + "]";
+        List<ReleaseInfo> parsed = ReleaseParser.parse(releases);
+        assertEquals("0.10.0", ReleaseParser.latest(parsed, false).version);
+        assertEquals("0.10.0", ReleaseParser.latest(parsed, true).version);
+
+        String betaOnly = "[{\"tag_name\":\"v0.10.1-rc.2\",\"prerelease\":true}]";
+        List<ReleaseInfo> prereleases = ReleaseParser.parse(betaOnly);
+        assertNull(ReleaseParser.latest(prereleases, false));
+        assertEquals("0.10.1-rc.2", ReleaseParser.latest(prereleases, true).version);
+    }
+
     @Test public void reminderPolicy() {
         long d = 24L * 3600 * 1000, t0 = 1_000_000_000_000L;
         assertTrue(ReminderPolicy.shouldPrompt(t0, 0, null, "1.0"));
