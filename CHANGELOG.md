@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-## 0.10.0 (versionCode 25) — Instagram 457.0.0.55.73
+## 0.10.0 (versionCode 25) — for Instagram 457.0.0.55.73
 
 > **Beta release.** CI build and offline compatibility checks passed (776 unit tests). On-device validation is still in progress: the Help → About updater entry and Update Manager screen have been verified on a POCO device; Instagram-side hooks and the updater's download/install flow still need testing.
 
