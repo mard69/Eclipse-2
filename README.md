@@ -395,7 +395,7 @@ There is also a [step by step guide](https://t.me/Eclipse2discussion) in the com
 
 ## Updates
 
-Open the companion app and go to **Help → About → Check for updates**. The app also checks by itself when you open it, at most every 6 hours.
+Open the companion app and go to **Help → About → Check for updates**. The app checks automatically whenever you open it or return to it. It refreshes release metadata at most once every 6 hours (using GitHub's ETag cache), and prompts when a newer release is found.
 
 - You see your version, the latest version and the full release notes before you download anything.
 - The channel switch follows the GitHub release's pre-release flag. The `v0.10.0-beta.1` build is intentionally published as a normal release so existing stable-channel users can discover the upgrade; its beta tag still identifies its testing status.
