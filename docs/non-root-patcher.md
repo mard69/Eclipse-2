@@ -10,7 +10,7 @@ A single patched APK exports as `.apk`. A multi-APK output exports as a ZIP cont
 
 ## Signing and compatibility
 
-LSPatch signs the patched package with its own signing key; signature bypass remains disabled. The result is not signed like the official Meta Instagram app and generally cannot update over that installation. Installing may require the user to uninstall the official app manually first. That can remove local app data; back up anything important and do not proceed unless you accept that risk. Android's unknown-app installation permission may also need to be granted to Eclipse 2.
+LSPatch signs the patched package with its own signing key; signature bypass remains disabled. Eclipse 2 selects the bundled signing keystore format to match Android's default keystore type. The result is not signed like the official Meta Instagram app and generally cannot update over that installation. Installing may require the user to uninstall the official app manually first. That can remove local app data; back up anything important and do not proceed unless you accept that risk. Android's unknown-app installation permission may also need to be granted to Eclipse 2.
 
 The patcher requires Android 9/API 28 or newer. Archive parser and installer behavior can vary by Android release and device vendor. No compatibility guarantee is made for every Instagram release or split-bundle vendor format. A successful build or unit test is not proof that the LSPatch engine loaded, generated a usable APK, or installed successfully on a device.
 
@@ -19,6 +19,7 @@ The patcher requires Android 9/API 28 or newer. Archive parser and installer beh
 - **Archive rejected or no base APK:** use the complete bundle, not an individual configuration split. If a valid split still cannot be inspected, use the installed-app source.
 - **Different version or signer:** obtain all APKs from the same Instagram release/source; do not combine splits from separate downloads.
 - **Insufficient cache space or damaged archive:** free app-storage space, reselect the original source, and retry. Temporary patch files are stored in Eclipse 2's private cache.
+- **`Failed to register signer` / `Wrong version of key store`:** install a build containing the format-aware keystore fix, then retry. If the nested error still appears, capture the full technical log and report the Eclipse 2 version, Android/HyperOS build, and device model; do not enable signature bypass as a workaround.
 - **Install blocked:** grant Eclipse 2 permission to install unknown apps in Android settings, then retry. Read Android's installer message; do not accept any prompt whose package identity is unexpected.
 - **Update/signature conflict:** the patched package is re-signed. Do not remove the official app unless you have independently backed up data and intentionally accept possible local-data loss.
 
