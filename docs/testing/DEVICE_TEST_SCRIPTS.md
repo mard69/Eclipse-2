@@ -1,10 +1,6 @@
 # Device test scripts (final device pass)
 
-Everything in phases 0–5 was verified offline (unit tests, Robolectric, offline
-hook checks against the exact Instagram APK). No device was available, so every
-row below is `NOT RUN (no device)` and `HANDED OFF` to the owner. Run these on
-the build from the top of the PR stack, then record the result in the last
-column (PASS / FAIL + screenshot, log or screen recording).
+Phases 0–5 were verified offline (unit tests, Robolectric and hook checks against exact Instagram APKs). A limited owner device report was received on 2026-12-05: Help → About shows the updater button and opens Update Manager. This does not verify Instagram hooks or the download/install path. Record every remaining device result below with PASS / FAIL plus screenshot, log or screen recording.
 
 ## Setup
 
@@ -152,12 +148,24 @@ Turn each switch on, restart Instagram if asked, check it, then turn it off and 
 
 ## 6. Update manager (Requirement #6, A11)
 
-Already observed without a device (temporary local test against the live API, not committed):
+### Existing device evidence (2026-12-05)
+
+| Check | Result | Evidence / boundary |
+|---|---|---|
+| Help → About → Check for updates button visible in About card | PASS | Owner screenshot on POCO X8 Pro Max / Android 16 |
+| Button opens Update Manager | PASS | Owner screenshot shows installed `0.10.0`, latest `0.10.0-beta.1`, status, channel toggle, Check now/Releases and changelog |
+| Changelog renders in the screen | PASS | Visible in owner screenshot; this does not yet verify every Markdown construct or link behavior |
+| Download progress, cancel/retry, checksum, package/version/signer verification | NOT RUN | No device evidence supplied |
+| Android install permission and confirmation flow | NOT RUN | No device evidence supplied |
+| Instagram API 102 hooks / in-Instagram menus | NOT RUN | Separate from companion updater UI test |
+
+
+Already observed in an earlier JVM integration test against the live API (not a physical-device test):
 `GET /releases` → 200 with ETag, revalidation → 304; stable `0.9.1` parsed; the
 `.sha256` asset parsed; the real APK download redirected to
 `release-assets.githubusercontent.com` (allowed host), 17,306,500 bytes,
 SHA-256 `89647c4c…14d5f8` = published checksum. Level: RUNTIME-OBSERVED (JVM, real GitHub).
-Not possible without a release: a real prerelease (none is published), so prerelease rows are HANDED OFF.
+A beta-tagged release currently exists but is published with GitHub `prerelease=false` to make it visible to the stable channel. The Include pre-releases toggle follows that metadata flag, not the tag suffix. A true GitHub prerelease must still be tested separately.
 
 To test "update available" without publishing anything, use the local 0.9.0 / versionCode 23
 build from 6.2. Rows 6.3–6.9 and 6.14–6.17 run on that build; 6.4 then installs the real 0.9.1.
@@ -167,7 +175,7 @@ developer", which is a valid run of 6.11.
 
 | # | Steps | Expected | Result |
 |---|---|---|---|
-| 6.1 | Help → About → Check for updates (on 0.10.0 before it is published) | Installed 0.10.0, Latest 0.9.1, "You have the latest version" (older releases are never offered), release notes shown, "Last checked" time | |
+| 6.1 | Help → About → Check for updates (on the published 0.10.0 build) | Installed 0.10.0, Latest 0.10.0-beta.1; because the beta tag is published with `prerelease=false`, the updater treats it as an ordinary release; status reflects version comparison | PASS — owner screenshot, 2026-12-05 |
 | 6.2 | Uninstall, then install a local build of this branch with `versionName '0.9.0'` and `versionCode 23` in `app/build.gradle`; open the manager | "A new version is available: 0.9.1", notes visible before Download | |
 | 6.3 | Download, watch progress, Cancel half-way, Retry | Progress in MB; cancel stops and deletes the partial file; retry restarts | |
 | 6.4 | Download to the end | "Downloaded and verified"; Install opens the Android installer; nothing installs without confirmation | |
