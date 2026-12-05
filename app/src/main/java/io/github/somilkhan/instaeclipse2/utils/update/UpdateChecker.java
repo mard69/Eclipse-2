@@ -22,17 +22,20 @@ public final class UpdateChecker {
         UpdateController c = UpdateController.get(activity);
         c.cleanIfIdle();
         WeakReference<Activity> ref = new WeakReference<>(activity);
+        // Start the check before attaching the listener. setListener() immediately emits the
+        // current state; attaching first would consume an old UP_TO_DATE state and detach before
+        // the refreshed network result arrived, silently missing a newly published release.
+        c.check(STARTUP_MAX_AGE_MS);
         c.setListener(new UpdateController.Listener() {
             @Override public void onUpdateState(UpdateController ctl) {
                 if (ctl.state == UpdateController.State.CHECKING || ctl.state == UpdateController.State.IDLE) return;
-                ctl.setListener(null);
                 Activity a = ref.get();
                 if (a == null || a.isFinishing() || a.isDestroyed()
                         || !a.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+                ctl.setListener(null);
                 if (ctl.state == UpdateController.State.AVAILABLE && ctl.shouldAutoPrompt(ctl.target)) prompt(a, ctl);
             }
         });
-        c.check(STARTUP_MAX_AGE_MS);
     }
 
     private static void prompt(Activity a, UpdateController c) {
