@@ -178,3 +178,12 @@ export IE_KEYSTORE_PASSWORD=... IE_KEY_ALIAS=instaeclipse IE_KEY_PASSWORD=...
 
 Without these variables `assembleRelease` produces an unsigned APK. Set `IE_REQUIRE_SIGNING=true`
 to make Gradle fail instead.
+
+
+### Update-channel contract (do not override manually)
+
+- Stable tags (vX.Y.Z) are published with GitHub prerelease=false and marked latest. This is the normal path for the next public update; existing stable-channel installs discover it automatically through the in-app Releases API check.
+- Test tags (vX.Y.Z-beta.N, -rc.N, -alpha.N) are published with prerelease=true. They appear only when the user enables Include pre-releases.
+- Never change a beta release to prerelease=false just to force update discovery. That flag is the channel contract. If a beta must be delivered as a migration bridge, make that an explicit one-off release decision and verify version ordering and user-facing notes first.
+- The companion checks when foregrounded, uses a six-hour ETag cache, and shows one prompt per version within the three-day reminder window. A newer version bypasses the reminder. Users can always run Help → About → Check for updates manually.
+- The release workflow derives the channel from the tag suffix. Do not manually edit GitHub's pre-release flag after publishing; publish a correctly tagged follow-up instead.
