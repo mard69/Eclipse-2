@@ -25,7 +25,9 @@ public final class UpdateChecker {
         // Start the check before attaching the listener. setListener() immediately emits the
         // current state; attaching first would consume an old UP_TO_DATE state and detach before
         // the refreshed network result arrived, silently missing a newly published release.
-        c.check(STARTUP_MAX_AGE_MS);
+        // Do not replace a verified READY download with a metadata-only check when the user
+        // returns from Update Manager without installing yet.
+        if (c.state != UpdateController.State.READY) c.check(STARTUP_MAX_AGE_MS);
         c.setListener(new UpdateController.Listener() {
             @Override public void onUpdateState(UpdateController ctl) {
                 if (ctl.state == UpdateController.State.CHECKING || ctl.state == UpdateController.State.IDLE) return;
