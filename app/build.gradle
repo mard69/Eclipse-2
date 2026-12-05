@@ -153,6 +153,8 @@ dependencies {
 def lspatchEngineVersion = 'v1.2'
 def lspatchEngineBuild = '487'
 def lspatchEngineSha256 = 'd238fdc414d121b7fa454d8b4ccf420df3a8c97d563761861ff92bd9c5da2165'
+def lspatchAndroidKeystore = file('src/main/assets/lspatch-keystores/keystore.bks')
+def lspatchAndroidKeystoreSha256 = 'f40eb0b737328bc0cd279095c3b2fe7f934f19f665af51a6e167738bed3a0c78'
 def lspatchEngineFile = layout.buildDirectory.file("generated/lspatch/lspatch-v1.2-487-release.jar")
 def lspatchEngineAssets = layout.buildDirectory.dir("generated/lspatch/assets")
 
@@ -160,6 +162,7 @@ def lspatchResourcesDir = layout.buildDirectory.dir('generated/lspatch/assets/re
 android.sourceSets.main.assets.srcDir(lspatchResourcesDir)
 
 tasks.register('prepareLspatchEngine') {
+    inputs.file(lspatchAndroidKeystore)
     outputs.file(lspatchEngineFile)
     outputs.dir(lspatchEngineAssets)
 
@@ -185,6 +188,14 @@ tasks.register('prepareLspatchEngine') {
         if (digest != lspatchEngineSha256) {
             engineJar.delete()
             throw new GradleException("LSPatch engine checksum mismatch: ${digest}")
+        }
+        if (!lspatchAndroidKeystore.isFile()) {
+            throw new GradleException("Pinned LSPatch Android BKS keystore is missing: ${lspatchAndroidKeystore}")
+        }
+        def androidKeystoreDigest = java.security.MessageDigest.getInstance('SHA-256')
+                .digest(lspatchAndroidKeystore.bytes).encodeHex().toString()
+        if (androidKeystoreDigest != lspatchAndroidKeystoreSha256) {
+            throw new GradleException("Pinned LSPatch Android BKS keystore checksum mismatch: ${androidKeystoreDigest}")
         }
 
         // Keep every runtime resource (including META-INF/services and assets/lspatch/*)

@@ -13,6 +13,12 @@ Eclipse 2's optional non-root Instagram patcher integrates the LSPatch engine fr
 
 The build downloads this exact upstream artifact and verifies its SHA-256 before
 converting its Java bytecode to DEX for the app's isolated patcher classloader.
+The app also includes the Android-manager BKS signing keystore from the same v1.2
+upstream tag at `manager/src/main/assets/keystore` (SHA-256:
+`f40eb0b737328bc0cd279095c3b2fe7f934f19f665af51a6e167738bed3a0c78`). It is
+selected only when Android reports `BKS` as its default keystore type; the JKS
+resource from the pinned CLI artifact is used when Android reports `JKS`. These
+two upstream files contain the same signing certificate.
 The LSPatch engine is not vendored as source in this repository. Refer to the
 upstream repository for its source code, full license text, and notices.
 

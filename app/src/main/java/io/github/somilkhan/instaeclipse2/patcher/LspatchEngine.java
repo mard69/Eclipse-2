@@ -230,9 +230,17 @@ public final class LspatchEngine {
 
         @Override
         public InputStream getResourceAsStream(String name) {
+            String assetName = name;
+            if (PatchKeystoreResources.DEFAULT_KEYSTORE_RESOURCE.equals(name)) {
+                assetName = PatchKeystoreResources.forDefaultType(
+                        java.security.KeyStore.getDefaultType());
+            }
             try {
-                return assets.open(name);
+                return assets.open(assetName);
             } catch (IOException ignored) {
+                if (!assetName.equals(name)) {
+                    throw new IllegalStateException("The matching bundled signing keystore is missing.", ignored);
+                }
                 return super.getResourceAsStream(name);
             }
         }
