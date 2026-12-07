@@ -296,6 +296,7 @@ public class Module extends io.github.libxposed.api.XposedModule {
                             + ", reel=" + FeatureFlags.enableReelDownload
                             + ", copyLink=" + FeatureFlags.copyMediaLink
                             + ", viewOnce=" + FeatureFlags.enableViewOnceDownload
+                            + ", viewOnceAuto=" + FeatureFlags.enableViewOnceAutoSave
                             + ", dmMedia=" + FeatureFlags.enableDmMediaDownload
                             + ", voice=" + FeatureFlags.enableVoiceDownload
                             + ", permView=" + FeatureFlags.permanentViewMode
@@ -657,6 +658,14 @@ public class Module extends io.github.libxposed.api.XposedModule {
                         if (!skip("VoiceMessageDownloadHook")) new io.github.somilkhan.instaeclipse2.mods.media.VoiceMessageDownloadHook().install(dexKitBridge, hostClassLoader);
                     } catch (Throwable ignored) {
                         ModuleLog.line("(IE|VoiceDL) ❌ Failed to hook");
+                    }
+
+                    // Auto-save a view-once photo/video when it is opened (v5) — replaces
+                    // fighting the long-press menu with the seen-reporter trigger.
+                    try {
+                        if (!skip("ViewOnceAutoSaveHook")) new io.github.somilkhan.instaeclipse2.mods.media.ViewOnceAutoSaveHook().install(dexKitBridge, hostClassLoader);
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(IE|ViewOnceAuto) ❌ Failed to hook");
                     }
 
                     // Keep DM edit history (#243)

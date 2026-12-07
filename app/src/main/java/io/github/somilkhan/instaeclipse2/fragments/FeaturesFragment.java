@@ -2661,6 +2661,7 @@ public class FeaturesFragment extends Fragment {
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_voice), "enableVoiceDownload"),
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_dm_media), "enableDmMediaDownload"),
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once), "enableViewOnceDownload"),
+                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once_auto), "enableViewOnceAutoSave"),
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_offer_audio), "offerAudioDownload"),
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_misc_save_instants), "saveInstants"),
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_misc_cache_stories), "cacheStories")

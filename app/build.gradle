@@ -23,8 +23,8 @@ android {
         applicationId "io.github.somilkhan.instaeclipse2"
         minSdkVersion 28
         targetSdk 36
-        versionCode 27
-        versionName '0.10.2'
+        versionCode 28
+        versionName '0.10.3'
 
         // Single source of truth for the GitHub "owner/name" of this project.
         // Everything in code derives its links from RepoLinks, which reads this field.

@@ -155,6 +155,14 @@ public class VoiceMessageDownloadHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
+                        // v5 fix (full-review §7): reset the decision carried to the
+                        // afterHook FIRST, before any early return below. The two
+                        // early returns (no target list / no candidate) used to leave
+                        // the previous menu's visual flag behind, so the afterHook
+                        // could append a "Download view once" row to a different,
+                        // non-visual menu opened within 5 s.
+                        lastVisualMenuAt = 0;
+                        lastMenuShowViewOnce = false;
                         if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) {
                             // v4 diagnostic: this used to return silently, so a switched-off
                             // feature or a missing 11-param LongPressActionData constructor
@@ -880,6 +888,18 @@ public class VoiceMessageDownloadHook {
         Object media = msg != null ? ViewOnceMediaResolver.findViewOnceMedia(msg,
                 io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) : null;
         if (media == null && msg != null) media = mediaOf(msg);
+        // v5: auto-save-on-open may already have saved this exact media — do not
+        // download it a second time when the user later taps the long-press row.
+        if (media != null && ViewOnceAutoSaveHook.isAlreadySaved(media)) {
+            ModuleLog.line(TAG + "view-once: already auto-saved on open, skipping re-download");
+            Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
+            if (c != null) {
+                final Context host = c;
+                FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
+                        I18n.t(host, R.string.ig_toast_photo_saved), android.widget.Toast.LENGTH_SHORT).show());
+            }
+            return true;
+        }
         if (media != null) {
             List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
             if (!urls.isEmpty()) {
@@ -1074,6 +1094,11 @@ public class VoiceMessageDownloadHook {
 
     private static Object recentMessage() {
         return System.currentTimeMillis() - lastMessageAt < 15000 ? lastMessage : null;
+    }
+
+    /** The last message the ": null_direct_message" lookup returned (v5 auto-save). */
+    static Object lastLookedUpMessage() {
+        return recentMessage();
     }
 
     /** The long-pressed message at tap time: the row's captured message first, then the

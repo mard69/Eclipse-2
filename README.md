@@ -116,6 +116,7 @@ Everything here is a switch in the menu. Tap a section to open it.
 | Jump to first message | Scroll a chat all the way back to its first message |
 | Voice message downloads | Save voice messages, named by sender |
 | Download view-once photos &amp; videos | Long-press a view-once message in a DM to save its photo or video |
+| Auto-save view-once on open | Opening a view-once photo/video saves it automatically (full media first, in-app frame capture as a fallback) and converts it into a permanent photo in the chat |
 | Translate messages | Send a message to your translator app from its long press menu (under More) |
 | Unsend multiple messages | Long press one of your messages, then More, Unsend multiple: check your messages right in the chat and unsend them all at once |
 | Hide specific chats | Hide chats from your inbox and manage them later |

@@ -126,6 +126,7 @@ public class SettingsManager {
         editor.putBoolean("enableVoiceDownload", FeatureFlags.enableVoiceDownload);
         editor.putBoolean("enableDmMediaDownload", FeatureFlags.enableDmMediaDownload);
         editor.putBoolean("enableViewOnceDownload", FeatureFlags.enableViewOnceDownload);
+        editor.putBoolean("enableViewOnceAutoSave", FeatureFlags.enableViewOnceAutoSave);
         editor.putBoolean("offerCopyImage", FeatureFlags.offerCopyImage);
         editor.putBoolean("offerMediaInfo", FeatureFlags.offerMediaInfo);
         editor.putBoolean("offerPlaybackSpeed", FeatureFlags.offerPlaybackSpeed);
@@ -376,6 +377,7 @@ public class SettingsManager {
         FeatureFlags.enableVoiceDownload = prefs.getBoolean("enableVoiceDownload", false);
         FeatureFlags.enableDmMediaDownload = prefs.getBoolean("enableDmMediaDownload", false);
         FeatureFlags.enableViewOnceDownload = prefs.getBoolean("enableViewOnceDownload", false);
+        FeatureFlags.enableViewOnceAutoSave = prefs.getBoolean("enableViewOnceAutoSave", false);
         FeatureFlags.offerCopyImage = prefs.getBoolean("offerCopyImage", false);
         FeatureFlags.offerMediaInfo = prefs.getBoolean("offerMediaInfo", false);
         FeatureFlags.offerPlaybackSpeed = prefs.getBoolean("offerPlaybackSpeed", false);

@@ -102,7 +102,7 @@ public class HomeFragment extends Fragment {
             // Downloader
             "enablePostDownload", "enableStoryDownload", "enableReelDownload", "enableProfileDownload",
             "downloaderUsernameFolder", "downloaderAddTimestamp", "copyMediaLink", "offerAudioDownload",
-            "enableVoiceDownload", "enableDmMediaDownload", "enableViewOnceDownload", "offerCopyImage", "offerMediaInfo", "offerPlaybackSpeed",
+            "enableVoiceDownload", "enableDmMediaDownload", "enableViewOnceDownload", "enableViewOnceAutoSave", "offerCopyImage", "offerMediaInfo", "offerPlaybackSpeed",
             "forceReelScrubber", "holdLeftSlowMotion", "maxUploadQuality", "saveInstants", "uploadInstants", "cacheStories",
             // Developer
             "isDevEnabled", "removeBuildExpiredPopup"
