@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **View-once downloads:** long-press a view-once / view-twice DM bubble to save its photo or video, through the same downloader (sender folder and filename) as DM media. Works whether or not "Show View-Once/Twice as Normal Media" is on, and without opening the media first.
+
 ## 0.10.0 (versionCode 25) — for Instagram 457.0.0.55.73
 
 > **Beta release.** CI build and offline compatibility checks passed (776 unit tests). On-device validation is still in progress: the Help → About updater entry and Update Manager screen have been verified on a POCO device; Instagram-side hooks and the updater's download/install flow still need testing.

@@ -130,6 +130,7 @@ final class MenuSearchIndex {
         {R.string.ig_dialog_downloader_profiles, "enableProfileDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_voice, "enableVoiceDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_dm_media, "enableDmMediaDownload", "showDownloaderOptions"},
+        {R.string.ig_dialog_downloader_view_once, "enableViewOnceDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_offer_audio, "offerAudioDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_misc_save_instants, "saveInstants", "showDownloaderOptions"},
         {R.string.ig_dialog_misc_cache_stories, "cacheStories", "showDownloaderOptions"},

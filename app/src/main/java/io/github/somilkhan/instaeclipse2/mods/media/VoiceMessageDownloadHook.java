@@ -34,6 +34,10 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 /**
  * Download voice messages from the DM long-press menu (#223).
  *
+ * Also carries the view-once download row: long-pressing a view-once / view-twice DM bubble
+ * adds a "Download view once" row that saves its photo or video through the DM-media
+ * downloader (see {@link ViewOnceMediaResolver} for how a raven message is recognised).
+ *
  * - The menu is built by the static factory of the named class MessageActionsViewModel; its
  *   main action list is a List<LongPressActionData> argument. We append a row built like IG's own
  *   helper (new LongPressActionData(null, style, action, null, null, icon, null, label, ...)),
@@ -121,18 +125,25 @@ public class VoiceMessageDownloadHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend) || ctor == null) return;
+                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) return;
                         Object msg = recentMessage();
                         String url = FeatureFlags.enableVoiceDownload && msg != null ? audioUrl(msg) : null;
                         // Translate (like comments): hand a text message to the user's translator app.
                         String text = FeatureFlags.translateMessages && url == null && msg != null ? messageText(msg) : null;
-                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " voice=" + (url != null) + " text=" + (text != null));
+                        // View-once: the long-pressed message's Media, only when it is a raven
+                        // (view once / view twice) message — normal DM photos stay on the
+                        // enableDmMediaDownload path and never get this row.
+                        Object viewOnceMedia = FeatureFlags.enableViewOnceDownload && msg != null
+                                ? ViewOnceMediaResolver.findViewOnceMedia(msg,
+                                        io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)
+                                : null;
+                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null));
                         for (int i = 0; i < param.args.length; i++) {
                             if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
                             // Bulk unsend: only on messages IG itself lets you unsend (your own).
                             boolean bulk = FeatureFlags.bulkUnsend && io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.ready()
                                     && hasRow(list, "UNSEND");
-                            if (url == null && text == null && !bulk) {
+                            if (url == null && text == null && viewOnceMedia == null && !bulk) {
                                 if (msg != null && FeatureFlags.enableVoiceDownload) dumpTypes(msg);
                                 return;
                             }
@@ -168,6 +179,19 @@ public class VoiceMessageDownloadHook {
                                     copy.add(row);
                                     pendingBulk = msg;
                                     wireRowWhenShown(bulkLabel(), act -> bulkUnsend(act));
+                                }
+                            }
+                            if (viewOnceMedia != null) {
+                                // Carried by SAVE_MEDIA (IG's own DM-media save action) so that,
+                                // if our wired tap ever misses, IG's dispatcher still routes the
+                                // tap to the DM-media download instead of doing nothing. The wired
+                                // tap below is the real path: it replaces the row's click listener
+                                // (same as the voice row) and saves via downloadDmMedia.
+                                Object row = buildRow(ctor, template, c, viewOnceLabel(), "instagram_download_outline_24", "SAVE_MEDIA");
+                                if (row != null) {
+                                    copy.add(row);
+                                    final Object fMsg = msg;
+                                    wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, fMsg));
                                 }
                             }
                             if (copy.size() > list.size()) param.args[i] = copy;
@@ -214,6 +238,30 @@ public class VoiceMessageDownloadHook {
                                 param.setResult(null);
                                 downloadDmMedia(sctx, media);
                                 return;
+                            }
+                        }
+                        // View-once fallback: if our wired row tap missed (row never found on
+                        // screen), IG's SAVE_MEDIA dispatch still reaches here. Only for raven
+                        // messages, so normal photos keep needing enableDmMediaDownload. The
+                        // timestamp guard stops a double save when both tap paths fire.
+                        if (FeatureFlags.enableViewOnceDownload && hasAction(param.args, "SAVE_MEDIA")
+                                && System.currentTimeMillis() - lastViewOnceDownloadAt > 1500) {
+                            Object msgObj = null;
+                            Context sctx = null;
+                            for (Object a : param.args) {
+                                if (a != null && messageClass != null && messageClass.isInstance(a)) msgObj = a;
+                                else if (a instanceof Activity act) sctx = act;
+                            }
+                            if (msgObj != null && sctx != null
+                                    && ViewOnceMediaResolver.findViewOnceMedia(msgObj,
+                                            io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) != null) {
+                                Object media = mediaOf(msgObj);
+                                if (media != null) {
+                                    lastViewOnceDownloadAt = System.currentTimeMillis();
+                                    param.setResult(null);
+                                    downloadDmMedia(sctx, media);
+                                    return;
+                                }
                             }
                         }
                         if (!FeatureFlags.enableVoiceDownload) return;
@@ -389,6 +437,7 @@ public class VoiceMessageDownloadHook {
             if (factories > 0 && dispatchers > 0) {
                 FeatureStatusTracker.setHooked("VoiceDownload");
                 FeatureStatusTracker.setHooked("DmMediaDownload");
+                FeatureStatusTracker.setHooked("ViewOnceDownload");
             }
             if (factories > 0 && labelFieldRef != null) {
                 FeatureStatusTracker.setHooked("ChatTranslate");
@@ -635,6 +684,35 @@ public class VoiceMessageDownloadHook {
         String id = voiceMediaId != null ? voiceMediaId : String.valueOf(System.currentTimeMillis());
         String name = FeedVideoDownloadHook.buildFilename(user, "voice", id, true).replace(".mp4", ".m4a");
         FeedVideoDownloadHook.downloadAudio(ctx, url, name, user);
+    }
+
+    private static String viewOnceLabel() {
+        Context c = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
+        return c != null ? I18n.t(c, R.string.ig_view_once_download_row) : "Download view once";
+    }
+
+    private static volatile long lastViewOnceDownloadAt;
+
+    /** Saves a view-once / view-twice DM photo or video via the DM-media downloader. */
+    private static void downloadViewOnce(Context ctx, Object msg) {
+        if (System.currentTimeMillis() - lastViewOnceDownloadAt < 1500) return; // both tap paths fired
+        lastViewOnceDownloadAt = System.currentTimeMillis();
+        Object media = msg != null ? ViewOnceMediaResolver.findViewOnceMedia(msg,
+                io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) : null;
+        if (media == null) {
+            Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
+            if (c != null) {
+                final Context host = c;
+                FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
+                        I18n.t(host, R.string.ig_view_once_save_none), android.widget.Toast.LENGTH_SHORT).show());
+            }
+            ModuleLog.line(TAG + "view-once: no media found at tap time");
+            return;
+        }
+        if (ctx == null) ctx = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
+        if (ctx == null) return;
+        ModuleLog.line(TAG + "view-once: saving " + media.getClass().getName());
+        downloadDmMedia(ctx, media);
     }
 
     private static final java.util.regex.Pattern URL_SIZE = java.util.regex.Pattern.compile("[-.]w(\\d{2,5})h(\\d{2,5})");
