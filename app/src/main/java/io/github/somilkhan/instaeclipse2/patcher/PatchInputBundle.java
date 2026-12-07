@@ -106,8 +106,15 @@ public final class PatchInputBundle {
         }
 
         if (apkFiles.isEmpty()) throw new IOException("No APK files were found in the selected bundle.");
-        if (!containsBase(apkFiles)) {
+        int baseCandidates = 0;
+        for (File apk : apkFiles) {
+            if (isBaseCandidate(apk)) baseCandidates++;
+        }
+        if (baseCandidates == 0) {
             throw new IOException("This split bundle has no base APK. Select the complete APK bundle.");
+        }
+        if (baseCandidates > 1) {
+            throw new IOException("This bundle has ambiguous base APKs. Select a bundle with exactly one base.");
         }
 
         Collections.sort(apkFiles, (a, b) -> {
@@ -224,13 +231,6 @@ public final class PatchInputBundle {
         } catch (IOException e) {
             throw new IOException("A selected APK is damaged or is not a valid APK archive.", e);
         }
-    }
-
-    private static boolean containsBase(List<File> files) {
-        for (File file : files) {
-            if (isBaseCandidate(file)) return true;
-        }
-        return false;
     }
 
     private static boolean isBaseCandidate(File file) {

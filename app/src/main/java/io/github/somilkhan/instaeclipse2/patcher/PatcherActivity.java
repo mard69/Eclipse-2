@@ -191,8 +191,11 @@ public final class PatcherActivity extends AppCompatActivity {
                     inputSet = staged;
                     outputs = null;
                     details.setText("Installed Instagram  ·  " + inspection.getApkCount()
-                            + " APK(s)  ·  version " + safe(inspection.getVersionName()));
-                    status.setText("Installed Instagram verified. Ready to patch.");
+                            + " APK(s)  ·  version " + safe(inspection.getVersionName())
+                            + splitValidationNote(inspection));
+                    status.setText(inspection.getSplitsNeedingInstallValidation() == 0
+                            ? "Installed Instagram checked. Ready to patch."
+                            : "Ready to patch; Android must validate the complete split set during installation.");
                     patchButton.setEnabled(true);
                     exportButton.setEnabled(false);
                     installButton.setEnabled(false);
@@ -240,7 +243,12 @@ public final class PatcherActivity extends AppCompatActivity {
                     inputSet = staged;
                     outputs = null;
                     details.setText(name + "  ·  " + inspection.getApkCount() + " APK(s)  ·  Instagram " + safe(inspection.getVersionName()));
-                    status.setText("Verified Instagram build. Ready to patch.");
+                    if (inspection.getSplitsNeedingInstallValidation() > 0) {
+                        details.append(splitValidationNote(inspection));
+                        status.setText("Ready to patch; Android must validate the complete split set during installation.");
+                    } else {
+                        status.setText("Instagram package, version and available signer metadata checked. Ready to patch.");
+                    }
                     patchButton.setEnabled(true);
                     exportButton.setEnabled(false);
                     installButton.setEnabled(false);
@@ -280,7 +288,8 @@ public final class PatcherActivity extends AppCompatActivity {
                         line -> postUi(() -> appendEngineLog(line)));
                 postUi(() -> {
                     outputs = patched;
-                    status.setText("Patch complete. " + patched.size() + " APK file(s) are ready to export.");
+                    status.setText("Patch complete. " + patched.size()
+                            + " APK file(s) are ready to export; Android validates the complete set when installation is attempted.");
                     exportButton.setText(patched.size() == 1 ? "Export patched APK" : "Export patched bundle");
                     exportButton.setEnabled(true);
                     installButton.setEnabled(true);
@@ -423,12 +432,25 @@ public final class PatcherActivity extends AppCompatActivity {
                     setBusy(false);
                 });
             } catch (Exception e) {
+                boolean partialRemoved = deletePartialExport(uri);
+                String partialNotice = partialRemoved
+                        ? " The incomplete export was removed."
+                        : " The incomplete file may remain; delete it before using it.";
                 postUi(() -> {
-                    status.setText("Export failed: " + safe(e.getMessage()));
+                    status.setText("Export failed: " + safe(e.getMessage()) + partialNotice);
                     setBusy(false);
                 });
             }
         });
+    }
+
+    private boolean deletePartialExport(Uri uri) {
+        try {
+            return android.provider.DocumentsContract.deleteDocument(getContentResolver(), uri);
+        } catch (Exception e) {
+            android.util.Log.w("Eclipse2Patcher", "Could not remove incomplete export", e);
+            return false;
+        }
     }
 
     private static final long MAX_SOURCE_BYTES = 1_600L * 1024L * 1024L;
@@ -510,6 +532,11 @@ public final class PatcherActivity extends AppCompatActivity {
         StringBuilder text = new StringBuilder();
         for (String entry : recentLogs) text.append(entry).append('\n');
         technicalLog.setText(text.toString());
+    }
+
+    private static String splitValidationNote(PatchApkInspector.Inspection inspection) {
+        int count = inspection.getSplitsNeedingInstallValidation();
+        return count == 0 ? "" : "  ·  " + count + " split(s) need install-time validation";
     }
 
     private GlassCardView card() {

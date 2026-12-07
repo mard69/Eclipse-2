@@ -4,9 +4,9 @@ Eclipse 2 can use the pinned JingMatrix LSPatch v1.2 (build 487) engine to creat
 
 ## Sources and outputs
 
-Choose the installed Instagram app or a complete `.apk`, `.apkm`, `.apks`, or `.xapk` source. Installed-app mode stages the base APK and all split APKs reported by Android's PackageManager. Archive mode extracts APK entries to a private, bounded cache workspace; the base package, version, and signing certificate are checked before patching. An archive split whose metadata Android cannot parse is rejected rather than accepted just because its filename starts with `split_`; if this affects a valid bundle, try **Use installed Instagram** or provide a source whose splits Android can inspect.
+Choose the installed Instagram app or a complete `.apk`, `.apkm`, `.apks`, or `.xapk` source. Installed-app mode stages the base APK and all split APKs reported by Android's PackageManager. Archive mode extracts APK entries to a private, bounded cache workspace and requires exactly one base candidate. Android's public archive parser may return null or omit signer metadata for an individual split; an unparseable split from a user-supplied archive is rejected, while installed-app mode can use PackageManager's installed source set. The app checks package, version, and signer fields that Android does return, but cannot prove every split's identity from the standalone archive API.
 
-A single patched APK exports as `.apk`. A multi-APK output exports as a ZIP containing the complete set and needs a compatible split-APK installer. Eclipse 2's Install action submits the complete output set through Android PackageInstaller and Android may ask for confirmation. Eclipse 2 does not silently uninstall Instagram or overwrite user files.
+A single patched APK exports as `.apk`. A multi-APK output exports as a ZIP containing the complete set and needs a compatible split-APK installer. Eclipse 2's Install action submits the complete output set through Android PackageInstaller and Android may ask for confirmation. PackageInstaller is the final authority on package/version/signing consistency; a successful patch or export alone does not prove the set is installable. Eclipse 2 does not silently uninstall Instagram or overwrite user files.
 
 ## Signing and compatibility
 

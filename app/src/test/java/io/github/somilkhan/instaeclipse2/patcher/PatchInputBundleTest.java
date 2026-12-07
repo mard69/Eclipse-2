@@ -50,7 +50,6 @@ public class PatchInputBundleTest {
                 "split_config.xxhdpi.apk").isFile());
     }
 
- 
     @Test public void stagesXapkWithPackageNamedBaseApk() throws Exception {
         File bundle = new File(temporaryFolder.getRoot(), "instagram.xapk");
         try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
@@ -122,6 +121,21 @@ public class PatchInputBundleTest {
             fail("Expected incomplete split set to be rejected");
         } catch (IOException expected) {
             assertTrue(expected.getMessage().contains("no base APK"));
+        }
+    }
+
+    @Test public void rejectsBundleWithAmbiguousBaseApks() throws Exception {
+        File bundle = new File(temporaryFolder.getRoot(), "ambiguous.apks");
+        try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(bundle))) {
+            addApk(zip, "base.apk");
+            addApk(zip, "feature_on_demand.apk");
+        }
+        try {
+            PatchInputBundle.extract(bundle, "ambiguous.apks",
+                    temporaryFolder.newFolder("ambiguous-out"));
+            fail("Expected ambiguous base APK candidates to be rejected");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("ambiguous base APKs"));
         }
     }
 
