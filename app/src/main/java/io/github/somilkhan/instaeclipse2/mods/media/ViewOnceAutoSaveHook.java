@@ -49,9 +49,13 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  * one event that provably fires when a view-once is opened: the visual "item seen"
  * reporter — the same 3-param void method {@code GhostViewOnceHook} already hooks
  * (DexKit fingerprint {@code "direct_v2/visual_threads/%s/item_seen/"} +
- * {@code "raven_media"}; on IG 457 it resolves to {@code X.05tf.HCv}). An afterHook
- * runs whether or not the ghost hook blocks the report itself, so auto-save works
- * with "Hide View Once Opened" on or off.
+ * {@code "raven_media"}; on IG 457 it resolves to {@code X.05tf.HCv}). The trigger
+ * lives in {@code GhostViewOnceHook}'s own callback (see {@link #onSeenReporter}):
+ * a single callback's afterHook always runs even when its beforeHook blocked the
+ * report, while a second, separate hook on the same method never runs at all in
+ * that case under this module's libxposed bridge — which is why v5 did nothing
+ * on-device when "Hide View Once Opened" was on, even though the screenshot
+ * bypass (a different method) kept working.
  *
  * What happens on open, in order:
  * <ol>
@@ -103,87 +107,53 @@ public class ViewOnceAutoSaveHook {
     /** Saved keys (media id or CDN URL) → save time, for the once-per-media guard. */
     private static final Map<String, Long> SAVED_KEYS = new ConcurrentHashMap<>();
 
-    public void install(DexKitBridge bridge, ClassLoader cl) {
-        if (DexKitCache.isCacheValid()) {
-            Method cached = DexKitCache.loadMethod("ViewOnceAutoSave", cl);
-            if (cached != null) {
-                hookSeenReporter(cached);
-                return;
-            }
-        }
-        Method target = findSeenReporter(bridge, cl,
-                FindMethod.create().matcher(MethodMatcher.create()
-                        .usingStrings("direct_v2/visual_threads/%s/item_seen/", "raven_media")),
-                "endpoint+raven_media");
-        if (target == null) {
-            target = findSeenReporter(bridge, cl,
-                    FindMethod.create().matcher(MethodMatcher.create()
-                            .usingStrings("visual_item_seen")),
-                    "visual_item_seen");
-        }
-        if (target == null) {
-            ModuleLog.line(TAG + "❌ No view-once seen-reporter method found");
-            return;
-        }
-        DexKitCache.saveMethod("ViewOnceAutoSave", target);
-        hookSeenReporter(target);
-    }
-
-    private Method findSeenReporter(DexKitBridge bridge, ClassLoader cl, FindMethod query, String tag) {
-        try {
-            List<MethodData> methods = bridge.findMethod(query);
-            for (MethodData md : methods) {
-                if (md.getParamTypes().size() != 3) continue;
-                if (!String.valueOf(md.getReturnType()).contains("void")) continue;
-                try {
-                    Method m = md.getMethodInstance(cl);
-                    ModuleLog.line(TAG + "✅ seen reporter (" + tag + "): "
-                            + m.getDeclaringClass().getName() + "." + m.getName());
-                    return m;
-                } catch (Throwable ignored) {}
-            }
-        } catch (Throwable t) {
-            ModuleLog.line(TAG + "❌ seen reporter search (" + tag + "): " + t.getMessage());
-        }
-        return null;
-    }
-
-    private void hookSeenReporter(Method target) {
-        XposedBridge.hookMethod(target, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) {
-                io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                // v6 diagnostics: the v5 hook returned silently when the switch was
-                // off, so "switch off" and "reporter never fired" looked identical
-                // in the logs. Log every fire, with the reporter argument types —
-                // the seen reporter (X.05tf.HCv on IG 457) carries no message object
-                // (its params are not the message class X.02wO), so knowing what the
-                // args actually are is what lets a later fix resolve the message.
-                StringBuilder argTypes = new StringBuilder();
-                if (param.args != null) for (Object a : param.args)
-                    argTypes.append(a == null ? "null" : a.getClass().getName()).append(',');
-                ModuleLog.line(TAG + "seen reporter fired (autoSave=" + FeatureFlags.enableViewOnceAutoSave
-                        + " args=[" + argTypes + "])");
-                if (!FeatureFlags.enableViewOnceAutoSave) return;
-                // The reporter fires when a view-once is opened/seen. Capture the
-                // arguments now (they are the only handle on the opened item) and
-                // attempt the save on a delay: the media is still being fetched at
-                // the exact moment the report fires.
-                Object[] args = param.args != null ? param.args.clone() : new Object[0];
-                ModuleLog.line(TAG + "opened a view-once (seen reporter fired)");
-                for (int i = 0; i < ATTEMPT_DELAYS.length; i++) {
-                    final int attempt = i;
-                    FeedVideoDownloadHook.mainHandler.postDelayed(
-                            () -> attemptCapture(args, attempt), ATTEMPT_DELAYS[i]);
-                }
-            }
-        });
+    /**
+     * Entry point called from {@link io.github.somilkhan.instaeclipse2.mods.ghost.GhostViewOnceHook}'s
+     * callback on the same seen-reporter method (v6).
+     *
+     * <p>Why the trigger lives there and NOT in this class's own hook: v5 hooked the same
+     * method ({@code X.05tf.HCv} on IG 457) with a second, separate callback, assuming its
+     * afterHook would run "whether or not the ghost hook blocks the report". That is legacy
+     * Xposed semantics and it is FALSE under this module's libxposed compat bridge
+     * ({@code XposedBridge.invoke}): each callback is its own chain intercept, and when
+     * {@code GhostViewOnceHook}'s beforeHook calls {@code setResult(null)} (isGhostViewOnce
+     * on — the user runs ghost mode), its intercept never calls {@code chain.proceed()}, so
+     * every hook registered after it on the same method — including v5's auto-save
+     * afterHook — never executes at all. The screenshot bypass kept working because it
+     * hooks a different method ({@code X.07WF.GKZ}); the menu row is a different hook
+     * again. A single callback's afterHook, by contrast, is always executed by
+     * {@code invoke()} even when its own beforeHook returned early — so the auto-save
+     * trigger must share GhostViewOnceHook's callback. This class therefore installs
+     * no hook of its own; {@code GhostViewOnceHook} calls this method from its afterHook.
+     */
+    public static void onSeenReporter(Object[] args) {
+        // v6 diagnostics: log every fire, with the reporter argument types — the
+        // seen reporter carries no message object (its params are not the message
+        // class X.02wO), so knowing what the args actually are is what lets a
+        // later fix resolve the message. A silent return here (switch off) used
+        // to be indistinguishable from "reporter never fired".
+        StringBuilder argTypes = new StringBuilder();
+        if (args != null) for (Object a : args)
+            argTypes.append(a == null ? "null" : a.getClass().getName()).append(',');
+        ModuleLog.line(TAG + "seen reporter fired (autoSave=" + FeatureFlags.enableViewOnceAutoSave
+                + " args=[" + argTypes + "])");
         FeatureStatusTracker.setHooked("ViewOnceAutoSave");
-        ModuleLog.line(TAG + "✅ hooked: " + target.getDeclaringClass().getName() + "." + target.getName());
+        if (!FeatureFlags.enableViewOnceAutoSave) return;
+        // The reporter fires when a view-once is opened/seen. Capture the
+        // arguments now (they are the only handle on the opened item) and
+        // attempt the save on a delay: the media is still being fetched at
+        // the exact moment the report fires.
+        Object[] captured = args != null ? args.clone() : new Object[0];
+        ModuleLog.line(TAG + "opened a view-once (seen reporter fired)");
+        for (int i = 0; i < ATTEMPT_DELAYS.length; i++) {
+            final int attempt = i;
+            FeedVideoDownloadHook.mainHandler.postDelayed(
+                    () -> attemptCapture(captured, attempt), ATTEMPT_DELAYS[i]);
+        }
     }
 
     /** One capture attempt: media download first, in-app frame capture second. */
-    private void attemptCapture(Object[] seenArgs, int attempt) {
+    private static void attemptCapture(Object[] seenArgs, int attempt) {
         try {
             Object msg = resolveMessage(seenArgs);
             if (msg == null) {
@@ -238,7 +208,7 @@ public class ViewOnceAutoSaveHook {
     }
 
     /** The opened message: reporter args first, then v4's tap-time sources. */
-    private Object resolveMessage(Object[] seenArgs) {
+    private static Object resolveMessage(Object[] seenArgs) {
         if (seenArgs != null) {
             for (Object a : seenArgs) {
                 if (a == null) continue;
@@ -304,7 +274,7 @@ public class ViewOnceAutoSaveHook {
      *  Returns true when the download was started; the dedupe key is marked saved only
      *  when the download actually succeeds, and cleared again on failure, so a failed
      *  download can be retried by the next attempt instead of being deduped away. */
-    private boolean downloadBestUrl(List<String> urls, String user, Object media, String key) {
+    private static boolean downloadBestUrl(List<String> urls, String user, Object media, String key) {
         Context ctx = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
         if (ctx == null) ctx = UIHookManager.getCurrentActivity();
         if (ctx == null) return false;
@@ -349,7 +319,7 @@ public class ViewOnceAutoSaveHook {
      * trigger Instagram's screenshot detection. Returns false when the frame is
      * blank (SurfaceView / hardware layer) or no suitable view exists.
      */
-    private boolean captureFrame(String user, Object media, boolean isVideo, boolean requireImageView) {
+    private static boolean captureFrame(String user, Object media, boolean isVideo, boolean requireImageView) {
         Activity act = UIHookManager.getCurrentActivity();
         if (act == null) return false;
         final boolean[] result = {false};

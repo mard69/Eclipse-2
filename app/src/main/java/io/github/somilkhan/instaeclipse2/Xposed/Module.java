@@ -660,13 +660,12 @@ public class Module extends io.github.libxposed.api.XposedModule {
                         ModuleLog.line("(IE|VoiceDL) ❌ Failed to hook");
                     }
 
-                    // Auto-save a view-once photo/video when it is opened (v5) — replaces
-                    // fighting the long-press menu with the seen-reporter trigger.
-                    try {
-                        if (!skip("ViewOnceAutoSaveHook")) new io.github.somilkhan.instaeclipse2.mods.media.ViewOnceAutoSaveHook().install(dexKitBridge, hostClassLoader);
-                    } catch (Throwable ignored) {
-                        ModuleLog.line("(IE|ViewOnceAuto) ❌ Failed to hook");
-                    }
+                    // Auto-save a view-once photo/video when it is opened (v5/v6) — its
+                    // trigger lives in GhostViewOnceHook's own callback on the seen
+                    // reporter, NOT as a second hook on the same method: when "Hide
+                    // View Once Opened" is on, that hook's beforeHook returns early and
+                    // a later hook on the same method never runs (see ViewOnceAutoSaveHook).
+                    // There is deliberately no separate install here.
 
                     // Keep DM edit history (#243)
                     try {

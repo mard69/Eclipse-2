@@ -95,6 +95,19 @@ public class GhostViewOnceHook {
                 // different methods and are untouched.
                 if (FeatureFlags.isGhostViewOnce) param.setResult(null);
             }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
+                // v6: auto-save on open is triggered HERE, in this same callback — not
+                // from a second hook on the same method. A single callback's afterHook
+                // always runs in XposedBridge.invoke() even when its own beforeHook
+                // called setResult(null); a separate hook registered after this one
+                // never runs at all in that case, because this intercept never calls
+                // chain.proceed() — which is exactly why v5's auto-save did nothing
+                // on-device when "Hide View Once Opened" was on, while the
+                // screenshot bypass (a different method) kept working.
+                io.github.somilkhan.instaeclipse2.mods.media.ViewOnceAutoSaveHook.onSeenReporter(param.args);
+            }
         };
     }
 }

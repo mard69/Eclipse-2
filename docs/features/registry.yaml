@@ -3220,7 +3220,8 @@ features:
   hooks:
   - class: ViewOnceAutoSaveHook
     file: app/src/main/java/io/github/somilkhan/instaeclipse2/mods/media/ViewOnceAutoSaveHook.java
-    in_verify_inventory: true
+    in_verify_inventory: false
+    verified_via_step: GhostViewOnceHook
     target_457: UNKNOWN
   api102_status:
     status: NOT_STARTED
