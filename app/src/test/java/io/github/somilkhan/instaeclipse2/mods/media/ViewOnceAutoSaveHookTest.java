@@ -13,7 +13,7 @@ import java.util.Collections;
 /**
  * v5 helpers in {@link ViewOnceAutoSaveHook}: the once-per-media guard, the
  * capture decision (media download vs in-app frame vs nothing), the
- * view_mode → permanent rewrite, and the blank-frame check. Plain JUnit with
+ * capture decision, and the blank-frame check. Plain JUnit with
  * fake model classes (no Instagram classes needed).
  */
 public class ViewOnceAutoSaveHookTest {
@@ -22,21 +22,6 @@ public class ViewOnceAutoSaveHookTest {
     @SuppressWarnings("unused")
     static class FakeMedia {
         public String getId() { return "12345_678"; }
-    }
-
-    /** Stand-in for a view-once message: ephemeral view_mode + nested Media. */
-    @SuppressWarnings("unused")
-    static class FakeRavenMessage {
-        String view_mode = "once";
-        FakeMedia media = new FakeMedia();
-        long itemId = 987654321L;
-    }
-
-    /** Stand-in for a normal (permanent) DM photo message. */
-    @SuppressWarnings("unused")
-    static class FakeNormalMessage {
-        String view_mode = "permanent";
-        FakeMedia media = new FakeMedia();
     }
 
     @Test
@@ -75,26 +60,6 @@ public class ViewOnceAutoSaveHookTest {
                 ViewOnceAutoSaveHook.dedupeKey(null, Arrays.asList("https://cdn.example/x.jpg")));
         assertNull(ViewOnceAutoSaveHook.dedupeKey(null, null));
         assertNull(ViewOnceAutoSaveHook.dedupeKey(null, Collections.emptyList()));
-    }
-
-    @Test
-    public void makePermanentRewritesOnce() {
-        FakeRavenMessage msg = new FakeRavenMessage();
-        int n = ViewOnceAutoSaveHook.makePermanent(msg);
-        assertTrue(n >= 1);
-        assertEquals("permanent", msg.view_mode);
-    }
-
-    @Test
-    public void makePermanentLeavesNormalMessagesAlone() {
-        FakeNormalMessage msg = new FakeNormalMessage();
-        assertEquals(0, ViewOnceAutoSaveHook.makePermanent(msg));
-        assertEquals("permanent", msg.view_mode);
-    }
-
-    @Test
-    public void makePermanentHandlesNull() {
-        assertEquals(0, ViewOnceAutoSaveHook.makePermanent(null));
     }
 
     @Test

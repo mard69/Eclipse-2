@@ -59,17 +59,6 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  *       lookup cache, or the ViewModel capture — the same sources v4's tap-time
  *       resolution uses. At open time (unlike long-press time) Instagram has already
  *       fetched the media, so its Media object and CDN URLs are normally present.</li>
- *   <li>The message is made permanent in place: every {@code view_mode} String in
- *       its graph ({@code "once"} / {@code "replayable"} / {@code "allow_replay"})
- *       is rewritten to {@code "permanent"} and the original type is recorded in
- *       {@link GhostPermanentViewHook#ORIGINAL_BY_KEY}, mirroring what
- *       {@code GhostPermanentViewHook} does at JSON-parse time. This is the user's
- *       "convert the one view picture into a permanent photo" idea: the photo stays
- *       in the chat and can be re-opened / Saved later even if the auto-capture
- *       missed. Best effort only — if Instagram already consumed the message
- *       before this runs, the rewrite cannot bring it back; turning on
- *       "Unlock View-Once/Twice" (permanentViewMode) does the same conversion
- *       earlier, at parse time, and is the recommended companion switch.</li>
  *   <li>The full-quality media is downloaded (Media URLs first, raw CDN URLs
  *       from the message graph second — the same order v4's tap-time download
  *       uses), through {@link FeedVideoDownloadHook#downloadAndSave}.</li>
@@ -92,7 +81,14 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  * Guarded once per media: a media id / URL is saved at most once per 10 minutes,
  * and the long-press row ({@code VoiceMessageDownloadHook}) consults the same
  * saved set, so auto-save + a later tap on the row cannot double-save the same
- * photo. The new switch {@code enableViewOnceAutoSave} is off by default.
+ * photo. The new switch {@code enableViewOnceAutoSave} is off by default and
+ * never turns itself on — the user enables it in settings. Notifications are
+ * deliberately quiet: the only feedback is a single short "saved" toast on
+ * success; nothing is shown while downloading or when a save fails (failures
+ * go to the module log only). No permanent conversion is done here — the
+ * "convert to a permanent photo" idea was dropped by the user; the existing
+ * "Unlock View-Once/Twice" (permanentViewMode) switch still offers that
+ * separately, untouched by this hook.
  */
 public class ViewOnceAutoSaveHook {
 
@@ -180,14 +176,10 @@ public class ViewOnceAutoSaveHook {
         try {
             Object msg = resolveMessage(seenArgs);
             if (msg == null) {
+                // Quiet by design (v5): no toast here — the user asked for no
+                // pop-up spam. Failures are only written to the module log.
                 ModuleLog.line(TAG + "attempt " + attempt + ": no message yet");
-                if (attempt == ATTEMPT_DELAYS.length - 1) toastNone();
                 return;
-            }
-            // Convert to a permanent photo in place (best effort, see class doc).
-            int rewritten = makePermanent(msg);
-            if (rewritten > 0) {
-                ModuleLog.line(TAG + "made permanent in place (" + rewritten + " view_mode field(s))");
             }
             Object media = findViewOnceMedia(msg);
             if (media == null) media = findMedia(msg);
@@ -206,7 +198,7 @@ public class ViewOnceAutoSaveHook {
             if (urls == null || urls.isEmpty()) urls = FeedVideoDownloadHook.collectCdnUrls(msg);
             if (urls != null && !urls.isEmpty()) {
                 boolean started = downloadBestUrl(urls, user, media, key);
-                if (started) return; // success/failure is logged + toasted async; key is marked only on success
+                if (started) return; // outcome is logged async; key is marked only on success
                 ModuleLog.line(TAG + "media download failed to start, falling back to frame capture");
             } else {
                 ModuleLog.line(TAG + "attempt " + attempt + ": no media URL yet");
@@ -216,12 +208,11 @@ public class ViewOnceAutoSaveHook {
             boolean isVideo = media != null && isVideoMedia(urls, msg);
             CaptureDecision decision = decide(isVideo, false, true);
             if (decision != CaptureDecision.FRAME) {
-                toastNone();
+                ModuleLog.line(TAG + "no view-once media found at open time");
                 return;
             }
             boolean frameSaved = captureFrame(user, media, isVideo);
             if (frameSaved && key != null) markSaved(key);
-            if (!frameSaved) toastNone();
         } catch (Throwable t) {
             ModuleLog.line(TAG + "attempt " + attempt + " failed: " + t);
         }
@@ -282,58 +273,6 @@ public class ViewOnceAutoSaveHook {
         return null;
     }
 
-    /**
-     * Rewrites every ephemeral {@code view_mode} String in the message graph to
-     * {@code "permanent"} and records the original type by media id, mirroring
-     * {@code GhostPermanentViewHook} (which does the same at JSON-parse time).
-     * Returns how many fields were rewritten. Pure reflection, unit-tested.
-     */
-    static int makePermanent(Object root) {
-        if (root == null) return 0;
-        int rewritten = 0;
-        String original = null;
-        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        ArrayDeque<Object[]> q = new ArrayDeque<>();
-        q.add(new Object[]{root, 0});
-        while (!q.isEmpty() && seen.size() < 800) {
-            Object[] e = q.poll();
-            Object o = e[0];
-            int d = (int) e[1];
-            if (o == null || !seen.add(o)) continue;
-            if (o instanceof String s) {
-                if (ViewOnceMediaResolver.isEphemeralMode(s) && original == null) original = s;
-                continue;
-            }
-            if (d >= 6) continue;
-            String n = o.getClass().getName();
-            if (n.startsWith("java.") || n.startsWith("android.") || n.startsWith("kotlin.")) continue;
-            for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-                for (Field f : k.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers())) continue;
-                    try {
-                        f.setAccessible(true);
-                        if (f.getType() == String.class) {
-                            String v = (String) f.get(o);
-                            if (v != null && ViewOnceMediaResolver.isEphemeralMode(v)) {
-                                if (original == null) original = v;
-                                f.set(o, GhostPermanentViewHook.PERMANENT);
-                                rewritten++;
-                            }
-                        } else if (!f.getType().isPrimitive()) {
-                            q.add(new Object[]{f.get(o), d + 1});
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        if (rewritten > 0 && original != null) {
-            Object media = findMedia(root);
-            Long id = media != null ? ViewOnceMediaResolver.mediaId(media) : null;
-            if (id != null) GhostPermanentViewHook.ORIGINAL_BY_KEY.put(id, original);
-        }
-        return rewritten;
-    }
-
     /** True when the media looks like a video (URL says so, or it has video versions). */
     private static boolean isVideoMedia(List<String> urls, Object msg) {
         if (urls != null) for (String u : urls) if (FeedVideoDownloadHook.isVideoUrl(u)) return true;
@@ -360,8 +299,8 @@ public class ViewOnceAutoSaveHook {
         final Context fCtx = ctx;
         final String fUser = user;
         final String fKey = key != null ? key : dedupeKey(media, urls);
-        FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(fCtx,
-                I18n.t(fCtx, R.string.ig_toast_downloading), Toast.LENGTH_SHORT).show());
+        // Quiet by design (v5): no "Downloading..." toast — the only feedback
+        // is the single short "saved" toast on success, nothing on failure.
         final boolean[] done = {false};
         FeedVideoDownloadHook.executor.submit(() -> {
             try {
@@ -441,6 +380,7 @@ public class ViewOnceAutoSaveHook {
             tmp.delete();
             result[0] = true;
             ModuleLog.line(TAG + "saved frame as photo" + (isVideo ? " (video frame — the video file itself needs a media URL)" : ""));
+            // One quiet confirmation on success (the only toast this hook shows).
             FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(act,
                     I18n.t(act, isVideo ? R.string.ig_view_once_auto_saved_frame_video : R.string.ig_toast_photo_saved),
                     Toast.LENGTH_SHORT).show());
@@ -533,13 +473,5 @@ public class ViewOnceAutoSaveHook {
         if (SAVED_KEYS.size() > 200) SAVED_KEYS.entrySet().removeIf(e -> System.currentTimeMillis() - e.getValue() > DEDUPE_MS);
     }
 
-    private void toastNone() {
-        Context ctx = UIHookManager.getCurrentActivity();
-        if (ctx == null) ctx = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
-        if (ctx == null) return;
-        final Context host = ctx;
-        FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
-                I18n.t(host, R.string.ig_view_once_save_none), Toast.LENGTH_SHORT).show());
-        ModuleLog.line(TAG + "no view-once media found at open time");
-    }
+
 }
