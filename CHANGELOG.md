@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **View-once downloads:** long-press a view-once / view-twice DM bubble to save its photo or video, through the same downloader (sender folder and filename) as DM media. Works whether or not "Show View-Once/Twice as Normal Media" is on, and without opening the media first.
+- **View-once downloads:** long-press a view-once / view-twice DM bubble to save its photo or video, through the same downloader (sender folder and filename) as DM media. Works whether or not "Show View-Once/Twice as Normal Media" is on, and without opening the media first — the row also appears on unopened photos, taking the photo's link straight from the message when Instagram has not loaded the photo yet.
 
 ## 0.10.0 (versionCode 25) — for Instagram 457.0.0.55.73
 

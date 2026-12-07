@@ -1,5 +1,6 @@
 package io.github.somilkhan.instaeclipse2.mods.media;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -37,6 +38,21 @@ public class ViewOnceMediaResolverTest {
     @SuppressWarnings("unused")
     static class NoMedia {
         String view_mode = "once";
+    }
+
+    @SuppressWarnings("unused")
+    static class Wrap {
+        Object inner;
+
+        Wrap(Object inner) {
+            this.inner = inner;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    static class DirectVisualMessage {
+        Media media = new Media();
+        String view_mode = "permanent";
     }
 
     @Test
@@ -99,5 +115,33 @@ public class ViewOnceMediaResolverTest {
         assertTrue(ViewOnceMediaResolver.isEphemeralMode("once"));
         assertTrue(ViewOnceMediaResolver.isEphemeralMode("replayable"));
         assertTrue(ViewOnceMediaResolver.isEphemeralMode("allow_replay"));
+    }
+
+    @Test
+    public void deeplyNestedMediaIsFound() {
+        // Real raven models nest the Media 5 levels deep; the scan reaches depth 6.
+        RavenMessage inner = new RavenMessage("once");
+        Object wrapped = new Wrap(new Wrap(new Wrap(new Wrap(inner))));
+        assertSame(inner.media, ViewOnceMediaResolver.findViewOnceMedia(wrapped, Map.of()));
+    }
+
+    @Test
+    public void isVisualMessageWithoutMedia() {
+        // Unopened photo: no Media built yet, but the ephemeral marker is there.
+        assertTrue(ViewOnceMediaResolver.isVisualMessage(new NoMedia(), Map.of()));
+        assertTrue(ViewOnceMediaResolver.isVisualMessage(new RavenMessage("once"), Map.of()));
+    }
+
+    @Test
+    public void isVisualMessageByClassName() {
+        // Model class itself is a visual message even with view_mode already "permanent".
+        assertTrue(ViewOnceMediaResolver.isVisualMessage(new DirectVisualMessage(), Map.of()));
+    }
+
+    @Test
+    public void normalPhotoIsNotVisualMessage() {
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(new RavenMessage("permanent"), Map.of()));
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(new RavenMessage(null), Map.of()));
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(null, Map.of()));
     }
 }

@@ -31,8 +31,8 @@ public final class ViewOnceMediaResolver {
     /** The Media class, by stable name — never an obfuscated field or class. */
     public static final String MEDIA_CLASS = "com.instagram.feed.media.Media";
 
-    private static final int MAX_DEPTH = 4;
-    private static final int MAX_NODES = 300;
+    private static final int MAX_DEPTH = 6;
+    private static final int MAX_NODES = 800;
 
     private ViewOnceMediaResolver() {}
 
@@ -56,6 +56,27 @@ public final class ViewOnceMediaResolver {
         return null;
     }
 
+    /**
+     * True when the message looks like a view-once / view-twice (raven) message even when no
+     * Media object could be reached — e.g. an unopened photo, where Instagram has not built
+     * the Media yet. Signals: an ephemeral view_mode anywhere in the graph, a
+     * visual-message model class, or an id the permanent-view hook recorded as originally
+     * ephemeral. A normal DM photo/video (permanent, plain Media) returns false.
+     */
+    public static boolean isVisualMessage(Object message, Map<Long, String> originalByKey) {
+        if (message == null) return false;
+        Scan scan = scan(message);
+        if (scan.ephemeral || scan.visual) return true;
+        if (originalByKey != null) {
+            for (Long key : scan.keys) {
+                if (originalByKey.containsKey(key)) return true;
+            }
+            Long mediaId = scan.media != null ? mediaId(scan.media) : null;
+            if (mediaId != null && originalByKey.containsKey(mediaId)) return true;
+        }
+        return false;
+    }
+
     /** True for the ephemeral view_mode values Instagram uses. */
     static boolean isEphemeralMode(String value) {
         return "once".equals(value) || "replayable".equals(value) || "allow_replay".equals(value);
@@ -77,6 +98,7 @@ public final class ViewOnceMediaResolver {
     private static final class Scan {
         Object media;
         boolean ephemeral;
+        boolean visual;
         final List<Long> keys = new ArrayList<>();
     }
 
@@ -104,6 +126,7 @@ public final class ViewOnceMediaResolver {
             }
             String className = obj.getClass().getName();
             if (className.equals(MEDIA_CLASS) && out.media == null) out.media = obj;
+            if (className.contains("VisualMessage")) out.visual = true;
             if (depth >= MAX_DEPTH) continue;
             if (className.startsWith("java.") || className.startsWith("android.")
                     || className.startsWith("kotlin.") || className.startsWith("androidx.")
