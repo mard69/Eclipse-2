@@ -115,3 +115,4 @@ public class VoiceMessageDownloadHookTest {
         assertFalse(VoiceMessageDownloadHook.listHasData(new ArrayList<>(), FakeRow.class));
         assertFalse(VoiceMessageDownloadHook.listHasData(null, FakeRow.class));
     }
+}
