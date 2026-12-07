@@ -119,10 +119,38 @@ public class ViewOnceMediaResolverTest {
 
     @Test
     public void deeplyNestedMediaIsFound() {
-        // Real raven models nest the Media 5 levels deep; the scan reaches depth 6.
+        // Real raven models nest the Media 5 levels deep; the scan reaches depth 8.
         RavenMessage inner = new RavenMessage("once");
         Object wrapped = new Wrap(new Wrap(new Wrap(new Wrap(inner))));
         assertSame(inner.media, ViewOnceMediaResolver.findViewOnceMedia(wrapped, Map.of()));
+    }
+
+    @Test
+    public void veryDeeplyNestedMediaIsFound() {
+        // A visual message wrapped 6 levels deep (Media at depth 7) still resolves.
+        RavenMessage inner = new RavenMessage("once");
+        Object wrapped = new Wrap(new Wrap(new Wrap(new Wrap(new Wrap(new Wrap(inner))))));
+        assertSame(inner.media, ViewOnceMediaResolver.findViewOnceMedia(wrapped, Map.of()));
+    }
+
+    @Test
+    public void viewTwiceWithoutMediaIsVisual() {
+        // Unopened view-twice video: no Media built yet, replayable marker is enough.
+        assertTrue(ViewOnceMediaResolver.isVisualMessage(new NoMediaReplayable(), Map.of()));
+        assertNull(ViewOnceMediaResolver.findViewOnceMedia(new NoMediaReplayable(), Map.of()));
+    }
+
+    @SuppressWarnings("unused")
+    static class NoMediaReplayable {
+        String view_mode = "replayable";
+    }
+
+    @Test
+    public void deeplyNestedVisualWithoutMediaIsVisual() {
+        // Unopened photo wrapped 6 levels deep: still recognised as a visual message
+        // (the row must appear even though no Media — and no URL — exists yet).
+        Object wrapped = new Wrap(new Wrap(new Wrap(new Wrap(new Wrap(new Wrap(new NoMedia()))))));
+        assertTrue(ViewOnceMediaResolver.isVisualMessage(wrapped, Map.of()));
     }
 
     @Test

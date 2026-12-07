@@ -31,8 +31,8 @@ public final class ViewOnceMediaResolver {
     /** The Media class, by stable name — never an obfuscated field or class. */
     public static final String MEDIA_CLASS = "com.instagram.feed.media.Media";
 
-    private static final int MAX_DEPTH = 6;
-    private static final int MAX_NODES = 800;
+    private static final int MAX_DEPTH = 8;
+    private static final int MAX_NODES = 1200;
 
     private ViewOnceMediaResolver() {}
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **View-once downloads:** long-press a view-once / view-twice DM bubble to save its photo or video, through the same downloader (sender folder and filename) as DM media. Works whether or not "Show View-Once/Twice as Normal Media" is on, and without opening the media first — the row also appears on unopened photos, taking the photo's link straight from the message when Instagram has not loaded the photo yet.
+- **View-once downloads fixed (v3):** the "Download view once" row never appeared on unopened photos. Compared against InstaEclipse 0.8.2 (decompiled): it has no dedicated view-once row — its download works through the permanent-view rewrite plus the normal SAVE_MEDIA path — and it never gates a menu row on a media URL at menu time. Eclipse 2 v2 did exactly that (row only shown when the message graph already held a CDN URL), but an unopened raven message carries no full media URL yet, so the row never appeared. The row is now shown whenever the long-press menu is for a visual message (IG's own "Report a Visual Message bug" row, or the message scanning as visual), the long-pressed message is also taken from the menu factory's own arguments (the message lookup does not fire for every visual message), and the URL is resolved at tap time — ephemeral Media first, then any Media in the graph (the InstaEclipse permanent-view path), then raw CDN URLs. The resolver scan was also widened (depth 8). Still needs an on-device test after re-patching Instagram with this build.
 
 ## 0.10.0 (versionCode 25) — for Instagram 457.0.0.55.73
 

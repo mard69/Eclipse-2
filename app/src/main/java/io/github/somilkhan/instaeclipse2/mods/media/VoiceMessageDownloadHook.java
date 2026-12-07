@@ -38,6 +38,20 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  * adds a "Download view once" row that saves its photo or video through the DM-media
  * downloader (see {@link ViewOnceMediaResolver} for how a raven message is recognised).
  *
+ * How it differs from InstaEclipse 0.8.2 (verified by decompiling that APK): InstaEclipse
+ * has NO dedicated view-once row at all — its view-once download works through the
+ * permanent-view rewrite ("Unlock View-Once/Twice" turns the raven message into a normal
+ * DM photo/video) plus the normal SAVE_MEDIA download path. Eclipse 2 keeps that path
+ * working AND adds an explicit row, so the download also works with permanent view off.
+ * Two rules are borrowed from InstaEclipse and are what make the row reliable:
+ * (1) a menu row is never gated on a media URL at menu-build time — InstaEclipse's menu
+ * hook only looks at the message type and the menu's own rows, and resolves every URL at
+ * tap time; (2) the long-pressed message is taken from the menu factory's own arguments
+ * when the ": null_direct_message" lookup did not capture it (visual messages can reach
+ * the menu without that lookup firing). v2 broke rule (1): it only showed the row when
+ * the message graph already held a CDN URL, but an unopened raven message carries no full
+ * media URL yet — its media is fetched on demand — so the row never appeared.
+ *
  * - The menu is built by the static factory of the named class MessageActionsViewModel; its
  *   main action list is a List<LongPressActionData> argument. We append a row built like IG's own
  *   helper (new LongPressActionData(null, style, action, null, null, icon, null, label, ...)),
@@ -126,16 +140,29 @@ public class VoiceMessageDownloadHook {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
                         if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) return;
-                        Object msg = recentMessage();
+                        // The long-pressed message: prefer the factory's own arguments — the
+                        // ": null_direct_message" lookup hook does not fire for every message
+                        // kind, and a visual message can reach this menu with the 15 s cache
+                        // empty/stale — falling back to the cached lookup.
+                        Object msg = messageFromArgs(param.args);
+                        if (msg == null) msg = recentMessage();
+                        // IG's own "Report a Visual Message bug" row only exists on visual
+                        // messages, so it is a version-proof signal for a raven message even
+                        // when the model scan found no ephemeral marker. Computed up front so
+                        // the log line below can carry it.
+                        boolean visualRow = false;
+                        for (Object a : param.args) {
+                            if (a instanceof List<?> l && !l.isEmpty() && data.isInstance(l.get(0))) {
+                                visualRow = hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA");
+                                break;
+                            }
+                        }
                         String url = FeatureFlags.enableVoiceDownload && msg != null ? audioUrl(msg) : null;
                         // Translate (like comments): hand a text message to the user's translator app.
                         String text = FeatureFlags.translateMessages && url == null && msg != null ? messageText(msg) : null;
                         // View-once: the long-pressed message's Media, only when it is a raven
                         // (view once / view twice) message — normal DM photos stay on the
-                        // enableDmMediaDownload path and never get this row. An unopened photo
-                        // often has no Media built yet, so a message that merely *looks* like
-                        // a visual message is also a candidate: the row is then shown when the
-                        // message graph holds a downloadable CDN URL (see below).
+                        // enableDmMediaDownload path and never get this row.
                         Object viewOnceMedia = FeatureFlags.enableViewOnceDownload && msg != null
                                 ? ViewOnceMediaResolver.findViewOnceMedia(msg,
                                         io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)
@@ -143,16 +170,12 @@ public class VoiceMessageDownloadHook {
                         boolean viewOnceCandidate = viewOnceMedia != null || (FeatureFlags.enableViewOnceDownload && msg != null
                                 && ViewOnceMediaResolver.isVisualMessage(msg,
                                         io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY));
-                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null) + " viewOnceCandidate=" + viewOnceCandidate);
+                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null) + " viewOnceCandidate=" + viewOnceCandidate + " visualRow=" + visualRow);
                         for (int i = 0; i < param.args.length; i++) {
                             if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
                             // Bulk unsend: only on messages IG itself lets you unsend (your own).
                             boolean bulk = FeatureFlags.bulkUnsend && io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.ready()
                                     && hasRow(list, "UNSEND");
-                            // IG's own "Report a Visual Message bug" row only exists on visual
-                            // messages, so it is a version-proof signal for a raven message even
-                            // when the model scan found no ephemeral marker.
-                            boolean visualRow = hasRow(list, "REPORT_BUG_FOR_VISUAL_MEDIA");
                             if (url == null && text == null && !viewOnceCandidate && !bulk && !visualRow) {
                                 if (msg != null && FeatureFlags.enableVoiceDownload) dumpTypes(msg);
                                 return;
@@ -191,12 +214,19 @@ public class VoiceMessageDownloadHook {
                                     wireRowWhenShown(bulkLabel(), act -> bulkUnsend(act));
                                 }
                             }
-                            // Show the row when the Media was found, or when the message looks
-                            // like a visual message and its graph already holds a CDN URL — an
-                            // unopened photo has no Media yet, but its link is in the message.
-                            boolean showViewOnce = viewOnceMedia != null;
-                            if (!showViewOnce && (viewOnceCandidate || visualRow) && msg != null) {
-                                showViewOnce = !FeedVideoDownloadHook.collectCdnUrls(msg).isEmpty();
+                            // Show the row whenever this menu is for a visual message — IG's
+                            // own visual row says so, or the message itself scans as one. The
+                            // URL is resolved at TAP time (downloadViewOnce), never here: v2
+                            // required a CDN URL already in the message graph before showing
+                            // the row, but an unopened raven message carries no full media URL
+                            // yet, so the row never appeared. The row is only added when the
+                            // message was captured (factory args or lookup); a visual menu
+                            // with no message at all is logged instead of showing a row that
+                            // could only toast "nothing found".
+                            boolean showViewOnce = FeatureFlags.enableViewOnceDownload
+                                    && msg != null && (viewOnceCandidate || visualRow);
+                            if (FeatureFlags.enableViewOnceDownload && visualRow && msg == null) {
+                                ModuleLog.line(TAG + "view-once: visual menu but no message captured (lookup + args)");
                             }
                             if (showViewOnce) {
                                 // Carried by SAVE_MEDIA (IG's own DM-media save action) so that,
@@ -708,15 +738,22 @@ public class VoiceMessageDownloadHook {
 
     /**
      * Saves a view-once / view-twice DM photo or video. Returns true when a download was
-     * started. Preferred path is the Media via the DM-media downloader; when the Media is
-     * missing or has no URLs yet (unopened photo), it falls back to the CDN URLs carried
-     * in the message graph itself and saves the best one directly.
+     * started. The URL is resolved here, at tap time — never at menu time. Order:
+     * (a) the Media the resolver recognises as ephemeral; (b) any Media in the message
+     * graph — this is the InstaEclipse path: with "Unlock View-Once/Twice" on, view_mode
+     * was already rewritten to "permanent", so the resolver no longer sees an ephemeral
+     * message, yet the Media (with its URLs) is still there and the normal DM-media
+     * downloader can save it. Callers only reach here for a visual menu (the row is only
+     * added on one) or after the dispatcher's own isVisualMessage check, so a normal DM
+     * photo never takes this path; (c) the CDN URLs carried raw in the message graph
+     * (unopened photo with no Media built yet).
      */
     private static boolean downloadViewOnce(Context ctx, Object msg) {
         if (System.currentTimeMillis() - lastViewOnceDownloadAt < 1500) return false; // both tap paths fired
         lastViewOnceDownloadAt = System.currentTimeMillis();
         Object media = msg != null ? ViewOnceMediaResolver.findViewOnceMedia(msg,
                 io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) : null;
+        if (media == null && msg != null) media = mediaOf(msg);
         if (media != null) {
             List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
             if (!urls.isEmpty()) {
@@ -911,6 +948,31 @@ public class VoiceMessageDownloadHook {
 
     private static Object recentMessage() {
         return System.currentTimeMillis() - lastMessageAt < 15000 ? lastMessage : null;
+    }
+
+    /**
+     * The long-pressed message straight from the menu factory's arguments, when it carries
+     * one. The ": null_direct_message" lookup hook is not the only way IG reaches this menu:
+     * a visual message can be long-pressed without that lookup firing, in which case
+     * {@link #recentMessage()} is null/stale and the view-once row never appears. Prefer an
+     * argument whose class is the looked-up message class; when the lookup never resolved
+     * (messageClass null) accept any argument that scans as a visual message instead.
+     */
+    private static Object messageFromArgs(Object[] args) {
+        if (args == null) return null;
+        for (Object a : args) {
+            if (a != null && messageClass != null && messageClass.isInstance(a)) return a;
+        }
+        if (messageClass != null) return null;
+        for (Object a : args) {
+            if (a == null || a instanceof Context || a instanceof String || a instanceof List<?>
+                    || a instanceof Number || a instanceof Boolean || a.getClass().isEnum()) continue;
+            try {
+                if (ViewOnceMediaResolver.isVisualMessage(a,
+                        io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)) return a;
+            } catch (Throwable ignored) {}
+        }
+        return null;
     }
 
     /** Our injected row ("Download" / "Translate with app"), styled like an existing row. */
