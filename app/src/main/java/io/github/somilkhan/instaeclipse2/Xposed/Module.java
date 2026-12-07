@@ -295,6 +295,10 @@ public class Module extends io.github.libxposed.api.XposedModule {
                             + ", story=" + FeatureFlags.enableStoryDownload
                             + ", reel=" + FeatureFlags.enableReelDownload
                             + ", copyLink=" + FeatureFlags.copyMediaLink
+                            + ", viewOnce=" + FeatureFlags.enableViewOnceDownload
+                            + ", dmMedia=" + FeatureFlags.enableDmMediaDownload
+                            + ", voice=" + FeatureFlags.enableVoiceDownload
+                            + ", permView=" + FeatureFlags.permanentViewMode
                             + ", moduleSourceDir=" + moduleSourceDir);
                     // ...and the other way: bring the companion's copy up to date with changes
                     // made in this menu (newer side wins per key, see PrefsMerge).

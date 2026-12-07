@@ -51,6 +51,15 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  * the menu without that lookup firing). v2 broke rule (1): it only showed the row when
  * the message graph already held a CDN URL, but an unopened raven message carries no full
  * media URL yet — its media is fetched on demand — so the row never appeared.
+ * v3 removed the URL gate, but still showed no row on-device (switch on, v3 loaded,
+ * 2026-12-07): on IG 457/458 the factory (MessageActionsViewModel#A00) carries no
+ * message object at all, so rule (2) was a no-op there and the row still depended on
+ * the lookup cache. v4 therefore (a) shows the row on the visual-row signal alone,
+ * with no captured message, resolving the message at tap time from the ViewModel, the
+ * pending capture or the lookup cache; (b) appends the row in the factory afterHook
+ * straight to the returned ViewModel's own action list, in case the factory does not
+ * render the input list it was given; and (c) logs every decision point so one log
+ * screenshot says which half failed.
  *
  * - The menu is built by the static factory of the named class MessageActionsViewModel; its
  *   main action list is a List<LongPressActionData> argument. We append a row built like IG's own
@@ -83,6 +92,13 @@ public class VoiceMessageDownloadHook {
 
     private static volatile Object lastMessage;
     private static volatile long lastMessageAt;
+    // v4: decision carried from the factory beforeHook to its afterHook on the same
+    // call, so the row can also be appended straight to the ViewModel's own action
+    // list when the arg-list replacement did not take (see afterHook below).
+    private static volatile long lastVisualMenuAt;
+    private static volatile boolean lastMenuShowViewOnce;
+    private static volatile Object pendingViewOnceMessage;
+    private static volatile long pendingViewOnceMessageAt;
     private static Class<?> messageClass;
     private static Class<?> audioInfoClass;
     private static Method audioMapper;
@@ -139,22 +155,46 @@ public class VoiceMessageDownloadHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) return;
+                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) {
+                            // v4 diagnostic: this used to return silently, so a switched-off
+                            // feature or a missing 11-param LongPressActionData constructor
+                            // looked identical to "the hook never fired". Log the reason.
+                            ModuleLog.line(TAG + "menu hook: skipped (voice=" + FeatureFlags.enableVoiceDownload + " translate=" + FeatureFlags.translateMessages + " bulk=" + FeatureFlags.bulkUnsend + " viewOnce=" + FeatureFlags.enableViewOnceDownload + " ctor=" + (ctor != null) + ")");
+                            return;
+                        }
                         // The long-pressed message: prefer the factory's own arguments — the
                         // ": null_direct_message" lookup hook does not fire for every message
                         // kind, and a visual message can reach this menu with the 15 s cache
                         // empty/stale — falling back to the cached lookup.
+                        // v4: on IG 457/458 the factory (MessageActionsViewModel#A00) carries
+                        // NO message object at all — its parameters are Context, PointF, Rect,
+                        // session, a MessageIdentifier and scalars plus three Lists — so
+                        // messageFromArgs cannot succeed once messageClass is known, and the
+                        // row depends entirely on the lookup cache. That is why v3 still
+                        // showed no row: its "message from factory args" fix was a no-op on
+                        // the target IG versions. The row below therefore no longer requires
+                        // a captured message; the message is resolved at tap time instead.
                         Object msg = messageFromArgs(param.args);
-                        if (msg == null) msg = recentMessage();
+                        String msgSrc = msg != null ? "args" : "none";
+                        if (msg == null) { msg = recentMessage(); if (msg != null) msgSrc = "cache"; }
                         // IG's own "Report a Visual Message bug" row only exists on visual
                         // messages, so it is a version-proof signal for a raven message even
-                        // when the model scan found no ephemeral marker. Computed up front so
-                        // the log line below can carry it.
+                        // when the model scan found no ephemeral marker. Scan ALL List args:
+                        // A00 takes three Lists on 457/458, and stopping at the first one
+                        // could miss the actions list. The inventory is logged so a future
+                        // "row missing" report shows exactly which lists the factory got.
                         boolean visualRow = false;
+                        int listArgs = 0;
+                        StringBuilder listInfo = new StringBuilder();
                         for (Object a : param.args) {
-                            if (a instanceof List<?> l && !l.isEmpty() && data.isInstance(l.get(0))) {
-                                visualRow = hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA");
-                                break;
+                            if (a instanceof List<?> l) {
+                                listArgs++;
+                                listInfo.append("[").append(l.size()).append(":");
+                                if (!l.isEmpty()) {
+                                    listInfo.append(l.get(0).getClass().getSimpleName());
+                                    if (data.isInstance(l.get(0)) && hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA")) visualRow = true;
+                                }
+                                listInfo.append("]");
                             }
                         }
                         String url = FeatureFlags.enableVoiceDownload && msg != null ? audioUrl(msg) : null;
@@ -170,8 +210,19 @@ public class VoiceMessageDownloadHook {
                         boolean viewOnceCandidate = viewOnceMedia != null || (FeatureFlags.enableViewOnceDownload && msg != null
                                 && ViewOnceMediaResolver.isVisualMessage(msg,
                                         io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY));
-                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null) + " viewOnceCandidate=" + viewOnceCandidate + " visualRow=" + visualRow);
+                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " msgSrc=" + msgSrc + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null) + " viewOnceCandidate=" + viewOnceCandidate + " visualRow=" + visualRow + " lists=" + listArgs + listInfo);
+                        // Target list: the one holding IG's visual row if there is one,
+                        // else the first actions list. (v3 took the first matching list,
+                        // which on 457/458 need not be the displayed actions list.)
+                        int targetList = -1;
                         for (int i = 0; i < param.args.length; i++) {
+                            if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
+                            if (targetList < 0) targetList = i;
+                            if (hasRow(list, "REPORT_BUG_FOR_VISUAL_MEDIA")) { targetList = i; break; }
+                        }
+                        if (targetList < 0) return;
+                        for (int i = 0; i < param.args.length; i++) {
+                            if (i != targetList) continue;
                             if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
                             // Bulk unsend: only on messages IG itself lets you unsend (your own).
                             boolean bulk = FeatureFlags.bulkUnsend && io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.ready()
@@ -219,14 +270,20 @@ public class VoiceMessageDownloadHook {
                             // URL is resolved at TAP time (downloadViewOnce), never here: v2
                             // required a CDN URL already in the message graph before showing
                             // the row, but an unopened raven message carries no full media URL
-                            // yet, so the row never appeared. The row is only added when the
-                            // message was captured (factory args or lookup); a visual menu
-                            // with no message at all is logged instead of showing a row that
-                            // could only toast "nothing found".
+                            // yet, so the row never appeared. v4: the row no longer requires
+                            // a captured message either — on IG 457/458 the factory carries
+                            // no message object and the lookup cache may be empty for visual
+                            // messages, which is exactly why v3 (switch on, v3 loaded) still
+                            // showed no row. A visual menu with no message yet shows the row
+                            // anyway; the tap resolves the message from the ViewModel (see
+                            // afterHook), the pending capture, or the lookup cache, and toasts
+                            // "nothing found" only if all three are empty.
                             boolean showViewOnce = FeatureFlags.enableViewOnceDownload
-                                    && msg != null && (viewOnceCandidate || visualRow);
+                                    && (viewOnceCandidate || visualRow);
+                            lastVisualMenuAt = System.currentTimeMillis();
+                            lastMenuShowViewOnce = showViewOnce;
                             if (FeatureFlags.enableViewOnceDownload && visualRow && msg == null) {
-                                ModuleLog.line(TAG + "view-once: visual menu but no message captured (lookup + args)");
+                                ModuleLog.line(TAG + "view-once: visual menu but no message captured (lookup + args) — showing row anyway");
                             }
                             if (showViewOnce) {
                                 // Carried by SAVE_MEDIA (IG's own DM-media save action) so that,
@@ -238,11 +295,76 @@ public class VoiceMessageDownloadHook {
                                 if (row != null) {
                                     copy.add(row);
                                     final Object fMsg = msg;
-                                    wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, fMsg));
+                                    wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, resolveViewOnceMessage(fMsg)));
+                                } else {
+                                    ModuleLog.line(TAG + "view-once: buildRow returned null (no row added to arg list)");
                                 }
                             }
                             if (copy.size() > list.size()) param.args[i] = copy;
                             return;
+                        }
+                    }
+
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
+                        // v4 second path: the beforeHook replaces the factory's input list,
+                        // but nothing proves the factory renders that list on IG 457/458 —
+                        // A00 takes the message id and session and may build/filter the
+                        // displayed actions itself. So when the beforeHook decided this menu
+                        // was visual, append the row straight to the returned ViewModel's
+                        // own action list as well. Also capture the message from the
+                        // ViewModel itself: its fields may hold the message object that
+                        // neither the factory arguments nor the lookup cache carried.
+                        if (!FeatureFlags.enableViewOnceDownload) return;
+                        if (!lastMenuShowViewOnce) return;
+                        if (System.currentTimeMillis() - lastVisualMenuAt > 5000) return;
+                        Object vmObj = param.getResult();
+                        if (vmObj == null) return;
+                        if (messageClass != null) {
+                            Object vmMsg = findMessageField(vmObj, messageClass);
+                            if (vmMsg != null) {
+                                pendingViewOnceMessage = vmMsg;
+                                pendingViewOnceMessageAt = System.currentTimeMillis();
+                            }
+                        }
+                        List<ActionList> lists = findActionLists(vmObj, data);
+                        boolean present = false;
+                        ActionList target = null;
+                        for (ActionList al : lists) {
+                            if (target == null) target = al;
+                            for (Object r : al.list) if (rowHasLabel(r, viewOnceLabel())) { present = true; break; }
+                            if (hasRow(al.list, "REPORT_BUG_FOR_VISUAL_MEDIA")) target = al;
+                        }
+                        ModuleLog.line(TAG + "afterMenu: lists=" + lists.size() + " rowPresent=" + present + " vmMessage=" + (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000));
+                        if (present || target == null) return;
+                        Object template = target.list.get(0);
+                        for (Object r : target.list) {
+                            String an = actionName(r);
+                            if ("FORWARD".equals(an) || "REPLY".equals(an) || "PIN".equals(an) || "UNPIN".equals(an)) { template = r; break; }
+                        }
+                        Context c = param.args[0] instanceof Context cc ? cc : null;
+                        Object row = buildRow(ctor, template, c, viewOnceLabel(), "instagram_download_outline_24", "SAVE_MEDIA");
+                        if (row == null) {
+                            ModuleLog.line(TAG + "afterMenu: buildRow returned null (no row appended to ViewModel)");
+                            return;
+                        }
+                        boolean added = false;
+                        try {
+                            added = target.list.add(row);
+                        } catch (Throwable t) {
+                            // The ViewModel's list may be immutable: swap in a mutable copy.
+                            try {
+                                List<Object> copy = new ArrayList<>(target.list);
+                                copy.add(row);
+                                target.field.set(vmObj, copy);
+                                added = true;
+                            } catch (Throwable t2) {
+                                ModuleLog.line(TAG + "afterMenu: could not append row: " + t2);
+                            }
+                        }
+                        if (added) {
+                            wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, resolveViewOnceMessage(null)));
+                            ModuleLog.line(TAG + "afterMenu: row appended to ViewModel list");
                         }
                     }
                 });
@@ -751,6 +873,10 @@ public class VoiceMessageDownloadHook {
     private static boolean downloadViewOnce(Context ctx, Object msg) {
         if (System.currentTimeMillis() - lastViewOnceDownloadAt < 1500) return false; // both tap paths fired
         lastViewOnceDownloadAt = System.currentTimeMillis();
+        // v4: the row is shown even when no message was captured at menu time, so
+        // resolve it here from the ViewModel capture or the lookup cache.
+        msg = resolveViewOnceMessage(msg);
+        if (msg == null) ModuleLog.line(TAG + "view-once: tap with no message (ViewModel + lookup empty)");
         Object media = msg != null ? ViewOnceMediaResolver.findViewOnceMedia(msg,
                 io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) : null;
         if (media == null && msg != null) media = mediaOf(msg);
@@ -948,6 +1074,95 @@ public class VoiceMessageDownloadHook {
 
     private static Object recentMessage() {
         return System.currentTimeMillis() - lastMessageAt < 15000 ? lastMessage : null;
+    }
+
+    /** The long-pressed message at tap time: the row's captured message first, then the
+     * message the ViewModel itself carried (afterHook), then the lookup cache. */
+    static Object resolveViewOnceMessage(Object preferred) {
+        if (preferred != null) return preferred;
+        if (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000) return pendingViewOnceMessage;
+        return recentMessage();
+    }
+
+    /** A List field on an object, with the field that holds it (so an immutable list can
+     * be swapped for a mutable copy carrying the new row). */
+    static final class ActionList {
+        final Field field;
+        final List<Object> list;
+        ActionList(Field f, List<Object> l) { field = f; list = l; }
+    }
+
+    /** Every non-empty List field on {@code obj} whose elements are {@code dataClass}
+     * instances — i.e. the action lists a built ViewModel actually renders. */
+    static List<ActionList> findActionLists(Object obj, Class<?> dataClass) {
+        List<ActionList> out = new ArrayList<>();
+        if (obj == null || dataClass == null) return out;
+        for (Class<?> k = obj.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+            for (Field f : k.getDeclaredFields()) {
+                if (Modifier.isStatic(f.getModifiers()) || !List.class.isAssignableFrom(f.getType())) continue;
+                try {
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v instanceof List<?> l && !l.isEmpty() && dataClass.isInstance(l.get(0))) {
+                        @SuppressWarnings("unchecked")
+                        List<Object> lo = (List<Object>) l;
+                        out.add(new ActionList(f, lo));
+                    }
+                } catch (Throwable ignored) {}
+            }
+        }
+        return out;
+    }
+
+    /** A message object carried on {@code obj} itself: a direct field first, then one
+     * level of nested Instagram objects. Null when the ViewModel holds no message. */
+    static Object findMessageField(Object obj, Class<?> messageClass) {
+        if (obj == null || messageClass == null) return null;
+        try {
+            for (Class<?> k = obj.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                for (Field f : k.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v != null && messageClass.isInstance(v)) return v;
+                }
+            }
+            for (Class<?> k = obj.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                for (Field f : k.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive() || f.getType() == String.class) continue;
+                    f.setAccessible(true);
+                    Object v = f.get(obj);
+                    if (v == null) continue;
+                    String n = v.getClass().getName();
+                    if (!n.startsWith("X.") && !n.startsWith("com.instagram.")) continue;
+                    for (Class<?> k2 = v.getClass(); k2 != null && k2 != Object.class; k2 = k2.getSuperclass()) {
+                        for (Field g : k2.getDeclaredFields()) {
+                            if (Modifier.isStatic(g.getModifiers()) || g.getType().isPrimitive()) continue;
+                            g.setAccessible(true);
+                            Object w = g.get(v);
+                            if (w != null && messageClass.isInstance(w)) return w;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** True when any String field of the row equals {@code label} (the row's label,
+     * without relying on the label-field probe that failed on IG 457). */
+    static boolean rowHasLabel(Object row, String label) {
+        if (row == null || label == null) return false;
+        try {
+            for (Class<?> k = row.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
+                for (Field f : k.getDeclaredFields()) {
+                    if (Modifier.isStatic(f.getModifiers()) || f.getType() != String.class) continue;
+                    f.setAccessible(true);
+                    if (label.equals(f.get(row))) return true;
+                }
+            }
+        } catch (Throwable ignored) {}
+        return false;
     }
 
     /**
