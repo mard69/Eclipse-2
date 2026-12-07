@@ -200,7 +200,7 @@ public class VoiceMessageDownloadHook {
                                 listInfo.append("[").append(l.size()).append(":");
                                 if (!l.isEmpty()) {
                                     listInfo.append(l.get(0).getClass().getSimpleName());
-                                    if (data.isInstance(l.get(0)) && hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA")) visualRow = true;
+                                    if (listHasData(l, data) && hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA")) visualRow = true;
                                 }
                                 listInfo.append("]");
                             }
@@ -224,14 +224,14 @@ public class VoiceMessageDownloadHook {
                         // which on 457/458 need not be the displayed actions list.)
                         int targetList = -1;
                         for (int i = 0; i < param.args.length; i++) {
-                            if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
+                            if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !listHasData(list, data)) continue;
                             if (targetList < 0) targetList = i;
                             if (hasRow(list, "REPORT_BUG_FOR_VISUAL_MEDIA")) { targetList = i; break; }
                         }
                         if (targetList < 0) return;
                         for (int i = 0; i < param.args.length; i++) {
                             if (i != targetList) continue;
-                            if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !data.isInstance(list.get(0))) continue;
+                            if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !listHasData(list, data)) continue;
                             // Bulk unsend: only on messages IG itself lets you unsend (your own).
                             boolean bulk = FeatureFlags.bulkUnsend && io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.ready()
                                     && hasRow(list, "UNSEND");
@@ -1117,7 +1117,17 @@ public class VoiceMessageDownloadHook {
         ActionList(Field f, List<Object> l) { field = f; list = l; }
     }
 
-    /** Every non-empty List field on {@code obj} whose elements are {@code dataClass}
+    /** True when any element of the list is an instance of {@code dataClass} (v6:
+     * v4/v5 required the FIRST element to be one, but nothing proves the factory's
+     * actions list starts with a data row — a leading timestamp header of another
+     * class would make every list invisible to the row logic. Pure logic, tested. */
+    static boolean listHasData(List<?> list, Class<?> dataClass) {
+        if (list == null || list.isEmpty() || dataClass == null) return false;
+        for (Object e : list) if (dataClass.isInstance(e)) return true;
+        return false;
+    }
+
+    /** Every non-empty List field on {@code obj} holding {@code dataClass}
      * instances — i.e. the action lists a built ViewModel actually renders. */
     static List<ActionList> findActionLists(Object obj, Class<?> dataClass) {
         List<ActionList> out = new ArrayList<>();
@@ -1128,7 +1138,7 @@ public class VoiceMessageDownloadHook {
                 try {
                     f.setAccessible(true);
                     Object v = f.get(obj);
-                    if (v instanceof List<?> l && !l.isEmpty() && dataClass.isInstance(l.get(0))) {
+                    if (v instanceof List<?> l && listHasData(l, dataClass)) {
                         @SuppressWarnings("unchecked")
                         List<Object> lo = (List<Object>) l;
                         out.add(new ActionList(f, lo));

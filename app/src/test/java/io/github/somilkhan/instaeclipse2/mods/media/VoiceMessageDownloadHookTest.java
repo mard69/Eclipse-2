@@ -102,4 +102,16 @@ public class VoiceMessageDownloadHookTest {
         FakeMessage m = new FakeMessage();
         assertSame(m, VoiceMessageDownloadHook.resolveViewOnceMessage(m));
     }
-}
+
+    @Test
+    public void listHasDataFindsDataAfterAHeader() {
+        // v6: a list whose first element is a timestamp header (not a data row)
+        // must still count as an actions list when a data row follows it.
+        List<Object> headerFirst = new ArrayList<>(Arrays.asList(
+                "11:44 PM", new FakeRow("Reply", "REPLY")));
+        assertTrue(VoiceMessageDownloadHook.listHasData(headerFirst, FakeRow.class));
+        assertFalse(VoiceMessageDownloadHook.listHasData(
+                new ArrayList<>(Arrays.asList("11:44 PM", "❤️")), FakeRow.class));
+        assertFalse(VoiceMessageDownloadHook.listHasData(new ArrayList<>(), FakeRow.class));
+        assertFalse(VoiceMessageDownloadHook.listHasData(null, FakeRow.class));
+    }

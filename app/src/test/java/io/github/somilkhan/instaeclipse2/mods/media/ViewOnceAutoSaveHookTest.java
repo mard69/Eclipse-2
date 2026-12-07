@@ -87,4 +87,13 @@ public class ViewOnceAutoSaveHookTest {
         assertTrue(ViewOnceAutoSaveHook.isBlankPixels(null));
         assertTrue(ViewOnceAutoSaveHook.isBlankPixels(new int[0]));
     }
+
+    @Test
+    public void isLargeEnoughNeedsQuarterOfScreen() {
+        assertTrue(ViewOnceAutoSaveHook.isLargeEnough(250000, 1000000)); // exactly a quarter
+        assertTrue(ViewOnceAutoSaveHook.isLargeEnough(900000, 1000000)); // full-screen photo
+        assertFalse(ViewOnceAutoSaveHook.isLargeEnough(10000, 1000000)); // avatar / thumbnail
+        assertFalse(ViewOnceAutoSaveHook.isLargeEnough(0, 1000000));
+        assertFalse(ViewOnceAutoSaveHook.isLargeEnough(250000, 0));
+    }
 }

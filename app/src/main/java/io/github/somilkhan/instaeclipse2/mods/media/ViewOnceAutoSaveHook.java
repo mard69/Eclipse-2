@@ -153,6 +153,17 @@ public class ViewOnceAutoSaveHook {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
                 io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
+                // v6 diagnostics: the v5 hook returned silently when the switch was
+                // off, so "switch off" and "reporter never fired" looked identical
+                // in the logs. Log every fire, with the reporter argument types —
+                // the seen reporter (X.05tf.HCv on IG 457) carries no message object
+                // (its params are not the message class X.02wO), so knowing what the
+                // args actually are is what lets a later fix resolve the message.
+                StringBuilder argTypes = new StringBuilder();
+                if (param.args != null) for (Object a : param.args)
+                    argTypes.append(a == null ? "null" : a.getClass().getName()).append(',');
+                ModuleLog.line(TAG + "seen reporter fired (autoSave=" + FeatureFlags.enableViewOnceAutoSave
+                        + " args=[" + argTypes + "])");
                 if (!FeatureFlags.enableViewOnceAutoSave) return;
                 // The reporter fires when a view-once is opened/seen. Capture the
                 // arguments now (they are the only handle on the opened item) and
@@ -176,9 +187,17 @@ public class ViewOnceAutoSaveHook {
         try {
             Object msg = resolveMessage(seenArgs);
             if (msg == null) {
-                // Quiet by design (v5): no toast here — the user asked for no
-                // pop-up spam. Failures are only written to the module log.
+                // v6: in v5 this returned on EVERY attempt, so the frame-capture
+                // fallback — the user's actual idea — could never run on the exact
+                // path that fails (message resolution uses the same lookup cache
+                // v1–v4 proved does not fire for visual messages, and the seen
+                // reporter carries no message object). On the last attempt, try
+                // the frame anyway: it needs only the on-screen view, not a message.
                 ModuleLog.line(TAG + "attempt " + attempt + ": no message yet");
+                if (attempt >= ATTEMPT_DELAYS.length - 1) {
+                    boolean frameSaved = captureFrame("viewonce", null, false, true);
+                    if (frameSaved) ModuleLog.line(TAG + "saved frame without a resolved message");
+                }
                 return;
             }
             Object media = findViewOnceMedia(msg);
@@ -211,7 +230,7 @@ public class ViewOnceAutoSaveHook {
                 ModuleLog.line(TAG + "no view-once media found at open time");
                 return;
             }
-            boolean frameSaved = captureFrame(user, media, isVideo);
+            boolean frameSaved = captureFrame(user, media, isVideo, false);
             if (frameSaved && key != null) markSaved(key);
         } catch (Throwable t) {
             ModuleLog.line(TAG + "attempt " + attempt + " failed: " + t);
@@ -330,7 +349,7 @@ public class ViewOnceAutoSaveHook {
      * trigger Instagram's screenshot detection. Returns false when the frame is
      * blank (SurfaceView / hardware layer) or no suitable view exists.
      */
-    private boolean captureFrame(String user, Object media, boolean isVideo) {
+    private boolean captureFrame(String user, Object media, boolean isVideo, boolean requireImageView) {
         Activity act = UIHookManager.getCurrentActivity();
         if (act == null) return false;
         final boolean[] result = {false};
@@ -338,12 +357,12 @@ public class ViewOnceAutoSaveHook {
         // View.draw must run on the main thread.
         try {
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                holder[0] = captureFrameBitmap(act);
+                holder[0] = captureFrameBitmap(act, requireImageView);
             } else {
                 final Object lock = new Object();
                 FeedVideoDownloadHook.mainHandler.post(() -> {
                     synchronized (lock) {
-                        holder[0] = captureFrameBitmap(act);
+                        holder[0] = captureFrameBitmap(act, requireImageView);
                         lock.notifyAll();
                     }
                 });
@@ -390,8 +409,12 @@ public class ViewOnceAutoSaveHook {
         return result[0];
     }
 
-    /** Largest drawable ImageView on screen, else the decor view itself. */
-    private static Bitmap captureFrameBitmap(Activity act) {
+    /** Largest drawable ImageView on screen, else the decor view itself.
+     *  When {@code requireImageView} is true (v6: frame capture without a resolved
+     *  message), the decor fallback is refused and the image must cover at least
+     *  a quarter of the screen — otherwise the viewer has already closed and the
+     *  capture would save a picture of the DM thread list as if it were the photo. */
+    private static Bitmap captureFrameBitmap(Activity act, boolean requireImageView) {
         try {
             View decor = act.getWindow().getDecorView();
             ImageView best = null;
@@ -406,6 +429,13 @@ public class ViewOnceAutoSaveHook {
                     if (area > bestArea) { bestArea = area; best = iv; }
                 }
                 if (v instanceof ViewGroup g) for (int i = 0; i < g.getChildCount(); i++) q.add(g.getChildAt(i));
+            }
+            if (requireImageView) {
+                long screenArea = (long) Math.max(1, decor.getWidth()) * Math.max(1, decor.getHeight());
+                if (best == null || !isLargeEnough(bestArea, screenArea)) {
+                    ModuleLog.line(TAG + "frame capture: no large image on screen (viewer may already be closed) — not saving the thread list");
+                    return null;
+                }
             }
             View target = best != null ? best : decor;
             int w = target.getWidth(), h = target.getHeight();
@@ -435,6 +465,12 @@ public class ViewOnceAutoSaveHook {
         int first = pixels[0];
         for (int p : pixels) if (p != first) return false;
         return true;
+    }
+
+    /** True when an image covers at least a quarter of the screen (v6 guard: a
+     *  small image is an avatar/thumbnail, not the opened view-once photo). Pure logic, tested. */
+    static boolean isLargeEnough(long area, long screenArea) {
+        return screenArea > 0 && area * 4 >= screenArea;
     }
 
     /** What a capture attempt should do. Pure logic, tested. */
