@@ -60,16 +60,18 @@ public class FeatureCatalogTest {
 
     @Test public void prefsRoundTrip() {
         // Eclipse 2 Minimal (v7): with an empty catalog, save/load round-trips
-        // nothing — removed keys stay off and are never resurrected from prefs.
+        // nothing — a stale pref for a removed key is never loaded, and save
+        // never writes one back. (Note: FeatureCatalog.set() is a raw map put,
+        // so this test writes the stale value straight into prefs instead.)
         SharedPreferences prefs = ApplicationProvider.getApplicationContext().getSharedPreferences("cat_test", Context.MODE_PRIVATE);
-        FeatureCatalog.set("hide_composer_voice", true);
-        SharedPreferences.Editor ed = prefs.edit();
-        CatalogPrefs.save(ed);
-        ed.commit();
-        reset();
-        assertFalse(FeatureCatalog.on("hide_composer_voice"));
+        prefs.edit().putBoolean("hide_composer_voice", true).commit();
         CatalogPrefs.load(prefs);
         assertFalse(FeatureCatalog.on("hide_composer_voice"));
+        SharedPreferences.Editor ed = prefs.edit();
+        ed.remove("hide_composer_voice");
+        CatalogPrefs.save(ed);
+        ed.commit();
+        assertFalse(prefs.contains("hide_composer_voice"));
     }
 
     @Test public void wrongTypeInPrefsKeepsDefault() {
