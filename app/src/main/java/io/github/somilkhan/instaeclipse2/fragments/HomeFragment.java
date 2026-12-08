@@ -442,4 +442,34 @@ public class HomeFragment extends Fragment {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
+    private void showDetectedVersionsDialog(PackageManager pm) {
+        String[] labels = new String[installedPackages.size()];
+        for (int i = 0; i < installedPackages.size(); i++) {
+            String pkg = installedPackages.get(i);
+            String version = "?";
+            try { version = pm.getPackageInfo(pkg, 0).versionName; }
+            catch (PackageManager.NameNotFoundException ignored) { }
+            labels[i] = CommonUtils.getVariantLabel(pkg) + "  —  v" + version;
+        }
+
+        int currentIndex = installedPackages.indexOf(activePackage);
+        final int[] selectedIndex = {currentIndex};
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle("Detected versions")
+                .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> selectedIndex[0] = which)
+                .setPositiveButton("Use this", (dialog, which) -> {
+                    String chosen = installedPackages.get(selectedIndex[0]);
+                    if (!chosen.equals(activePackage)) {
+                        bindPackageActions(pm, chosen);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void openLink(String url) {
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+    }
+
 }
