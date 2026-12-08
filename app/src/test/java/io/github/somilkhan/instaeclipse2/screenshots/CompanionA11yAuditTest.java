@@ -156,7 +156,8 @@ public class CompanionA11yAuditTest {
     /** True when v is the pill itself or inside it (its labels are drawn on the pill). */
     private static boolean isDescendantOrSelf(View v, View root) {
         if (root == null) return false;
-        for (android.view.ViewParent p = v; p != null; p = p.getParent()) {
+        if (v == root) return true;
+        for (android.view.ViewParent p = v.getParent(); p != null; p = p.getParent()) {
             if (p == root) return true;
         }
         return false;
