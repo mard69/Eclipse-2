@@ -61,7 +61,7 @@ public class CompanionFeaturesTest {
 
     @Test public void switchIsStagedThenApplyPersistsAndSendsTheUpdate() {
         FeaturesFragment f = features();
-        openSection(f, R.string.menu_ads_tracking);
+        openSection(f, R.string.ig_dialog_menu_downloader);
         RecyclerView list = list(f);
         int pos = firstPlainSwitch(f);
         String key = items(f).get(pos).prefKey;
@@ -103,15 +103,15 @@ public class CompanionFeaturesTest {
         assertEquals(View.VISIBLE, search.getVisibility());
         assertEquals(View.GONE, back.getVisibility());
 
-        openSection(f, R.string.menu_ads_tracking);
-        assertEquals(a.getString(R.string.menu_ads_tracking), title.getText().toString());
+        openSection(f, R.string.ig_dialog_menu_downloader);
+        assertEquals(a.getString(R.string.ig_dialog_menu_downloader), title.getText().toString());
         assertEquals(View.GONE, search.getVisibility());
         assertEquals(View.VISIBLE, back.getVisibility());
         back.performClick();
         idle();
         assertEquals(main, title.getText().toString());
 
-        openSection(f, R.string.menu_ads_tracking);
+        openSection(f, R.string.ig_dialog_menu_downloader);
         a.getOnBackPressedDispatcher().onBackPressed();
         idle();
         assertEquals("system Back leaves the section", main, title.getText().toString());
@@ -127,7 +127,7 @@ public class CompanionFeaturesTest {
         // Back on the plain main menu goes to the activity; afterwards Back must still work in sections.
         a.getOnBackPressedDispatcher().onBackPressed();
         idle();
-        openSection(f, R.string.menu_ads_tracking);
+        openSection(f, R.string.ig_dialog_menu_downloader);
         a.getOnBackPressedDispatcher().onBackPressed();
         idle();
         assertEquals("callback re-armed after passing Back through", main, title.getText().toString());
@@ -136,14 +136,14 @@ public class CompanionFeaturesTest {
     @Test public void backOnAnotherTabDoesNotMoveTheHiddenFeatureList() {
         FeaturesFragment f = features();
         MainActivity a = controller.get();
-        openSection(f, R.string.menu_ads_tracking);
+        openSection(f, R.string.ig_dialog_menu_downloader);
         a.selectTab(R.id.nav_home);
         idle();
         assertTrue(f.isHidden());
         a.getOnBackPressedDispatcher().onBackPressed();
         idle();
         TextView title = f.requireView().findViewById(R.id.tv_header_title);
-        assertEquals(a.getString(R.string.menu_ads_tracking), title.getText().toString());
+        assertEquals(a.getString(R.string.ig_dialog_menu_downloader), title.getText().toString());
     }
 
     @Test public void gridChoiceIsPersistedAndSurvivesRecreation() {
@@ -164,7 +164,7 @@ public class CompanionFeaturesTest {
         assertTrue(f.requireView().findViewById(R.id.btn_view_grid).isSelected());
 
         // A tile still opens its section; sections themselves stay a list.
-        openSection(f, R.string.menu_ads_tracking);
+        openSection(f, R.string.ig_dialog_menu_downloader);
         assertFalse(hasTile(list(f)));
         f.requireView().findViewById(R.id.btn_back).performClick();
         idle();
@@ -278,22 +278,21 @@ public class CompanionFeaturesTest {
     }
 
     @Test public void backFromASectionKeepsTheMainListPosition() {
+        // Eclipse 2 Minimal (v7): the main menu has only 3 rows, so it never
+        // scrolls — the old scroll-position premise is gone. What still matters
+        // is that Back from a section returns to the main menu, twice in a row.
         FeaturesFragment f = features();
-        RecyclerView list = list(f);
-        androidx.recyclerview.widget.LinearLayoutManager lm = (androidx.recyclerview.widget.LinearLayoutManager) list.getLayoutManager();
-        // Opens a row near the end of the list (it scrolls into view first), so the list is scrolled away from the top here.
-        openSection(f, R.string.menu_app);
+        MainActivity a = controller.get();
+        TextView title = f.requireView().findViewById(R.id.tv_header_title);
+        String main = a.getString(R.string.features);
+        openSection(f, R.string.ig_dialog_menu_theme);
         f.requireView().findViewById(R.id.btn_back).performClick();
         idle();
-        int first = lm.findFirstVisibleItemPosition();
-        assertTrue("Back returns to the same place, not the top (first visible=" + first + ")", first > 0);
-        // And a second round trip lands in the same place.
-        openSection(f, R.string.menu_app);
+        assertEquals(main, title.getText().toString());
+        openSection(f, R.string.ig_dialog_menu_theme);
         f.requireView().findViewById(R.id.btn_back).performClick();
         idle();
-        // openSection itself nudges the row into view, so allow a row of drift; the point is it never snaps to the top.
-        assertTrue(Math.abs(first - lm.findFirstVisibleItemPosition()) <= 2);
-        assertTrue(lm.findFirstVisibleItemPosition() > 0);
+        assertEquals(main, title.getText().toString());
     }
 
     @Test public void featuresSearchFindsRowsByWordsInAnyOrder() {

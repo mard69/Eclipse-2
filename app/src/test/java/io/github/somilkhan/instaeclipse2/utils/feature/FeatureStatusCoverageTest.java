@@ -1,5 +1,6 @@
 package io.github.somilkhan.instaeclipse2.utils.feature;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -48,7 +49,8 @@ public class FeatureStatusCoverageTest {
     @Test public void everyRegisteredFeatureReportsItsHook() throws IOException {
         Set<String> keys = registeredKeys(read(src("utils/feature/FeatureManager.java")),
                 read(src("utils/feature/ExtrasFeatures.java")));
-        assertTrue("parser found too few keys: " + keys, keys.size() > 50);
+        // Eclipse 2 Minimal (v7): only the four kept features are registered.
+        assertEquals(Set.of("ViewOnceDownload", "ViewOnceAutoSave", "CustomTheme", "HideNotesTray"), keys);
         // Catalog features are registered by status id (one per hook group).
         for (FeatureCatalog.Entry e : FeatureCatalog.ALL) if (e.status != null) keys.add(e.status);
 

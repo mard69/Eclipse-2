@@ -28,9 +28,13 @@ public class FeatureCatalogTest {
     }
 
     @Test public void entriesAreWellFormed() {
+        // Eclipse 2 Minimal (v7): the catalog is empty — every catalog feature
+        // was removed. Only the view-once save, custom theme and Hide Notes remain,
+        // and none of them is a catalog feature.
+        assertEquals(0, FeatureCatalog.ALL.length);
+        assertEquals(0, FeatureCatalog.LEGACY.length);
         Context ctx = ApplicationProvider.getApplicationContext();
         Set<String> keys = new HashSet<>();
-        assertTrue(FeatureCatalog.ALL.length >= 13);
         for (FeatureCatalog.Entry e : FeatureCatalog.ALL) {
             assertTrue("duplicate " + e.key, keys.add(e.key));
             assertTrue("pref key style " + e.key, e.key.matches("[a-z][a-z0-9_]+"));
@@ -55,24 +59,24 @@ public class FeatureCatalogTest {
     }
 
     @Test public void prefsRoundTrip() {
+        // Eclipse 2 Minimal (v7): with an empty catalog, save/load round-trips
+        // nothing — removed keys stay off and are never resurrected from prefs.
         SharedPreferences prefs = ApplicationProvider.getApplicationContext().getSharedPreferences("cat_test", Context.MODE_PRIVATE);
         FeatureCatalog.set("hide_composer_voice", true);
-        FeatureCatalog.set("disable_pinch_zoom", true);
         SharedPreferences.Editor ed = prefs.edit();
         CatalogPrefs.save(ed);
         ed.commit();
         reset();
         assertFalse(FeatureCatalog.on("hide_composer_voice"));
         CatalogPrefs.load(prefs);
-        assertTrue(FeatureCatalog.on("hide_composer_voice"));
-        assertTrue(FeatureCatalog.on("disable_pinch_zoom"));
-        assertFalse(FeatureCatalog.on("hide_composer_camera"));
+        assertFalse(FeatureCatalog.on("hide_composer_voice"));
     }
 
     @Test public void wrongTypeInPrefsKeepsDefault() {
         SharedPreferences prefs = ApplicationProvider.getApplicationContext().getSharedPreferences("cat_test2", Context.MODE_PRIVATE);
         prefs.edit().putString("hide_composer_voice", "yes").commit();
         CatalogPrefs.load(prefs);
+        // Unknown (removed) keys are off regardless of what a stale pref holds.
         assertFalse(FeatureCatalog.on("hide_composer_voice"));
     }
 
