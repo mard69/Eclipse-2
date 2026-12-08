@@ -340,8 +340,9 @@ public class VoiceMessageDownloadHook {
             ModuleLog.line(TAG + "registration counts: lookups=" + lookups + " factories=" + factories + " dispatchers=" + dispatchers
                     + " mapper=" + (audioMapper != null) + " message=" + (messageClass != null ? messageClass.getName() : "?"));
             if (factories > 0 && dispatchers > 0) {
-                // Eclipse 2 Minimal (v7): only the kept view-once save is reported.
-                FeatureStatusTracker.setHooked("ViewOnceDownload");
+                // Eclipse 2 Minimal (v11): the SAVE_MEDIA interception (the
+                // InstaEclipse view-once save) is reported as DmMediaDownload.
+                FeatureStatusTracker.setHooked("DmMediaDownload");
             }
         } catch (Throwable t) {
             ModuleLog.line(TAG + "❌ " + t);
