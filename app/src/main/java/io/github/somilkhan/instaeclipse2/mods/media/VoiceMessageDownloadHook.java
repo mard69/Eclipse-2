@@ -379,13 +379,6 @@ public class VoiceMessageDownloadHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        if (FeatureFlags.bulkUnsend && hasAction(param.args, BULK_CARRIER)) {
-                            Activity bctx = null;
-                            for (Object a : param.args) if (a instanceof Activity act) bctx = act;
-                            param.setResult(null);
-                            bulkUnsend(bctx);
-                            return;
-                        }
                         if (FeatureFlags.translateMessages && hasAction(param.args, TRANSLATE_CARRIER)) {
                             Context tctx = null;
                             for (Object a : param.args) if (a instanceof Activity act) tctx = act;
@@ -910,7 +903,7 @@ public class VoiceMessageDownloadHook {
                 // (Action$1), never equal to getDeclaringClass() — the old comparison
                 // made actionName() return null for EVERY row, so hasRow() never matched
                 // the visual row and visualRow was always false.
-                if (v instanceof Enum<?> e && e.getDeclaringClass() == (saveMediaAction != null ? saveMediaAction.getDeclaringClass() : e.getDeclaringClass())) {
+                if (v instanceof Enum<?> e && e.getDeclaringClass() == (saveMediaAction != null ? ((Enum<?>) saveMediaAction).getDeclaringClass() : e.getDeclaringClass())) {
                     String n = e.name();
                     if (n.equals(n.toUpperCase(java.util.Locale.ROOT)) && n.length() > 2) return n;
                 }

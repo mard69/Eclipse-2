@@ -141,7 +141,7 @@ public class FeaturesFragment extends Fragment {
                     if ("downloader".equals(currentMenu)) {
                         loadDownloaderMenu();
                     } else if ("reels".equals(currentMenu)) {
-                        loadReelsMenu();
+                        refreshVisibleMenu();
                     } else {
                         // Also recomputes the main-menu "N on" counts
                         refreshVisibleMenu();
@@ -237,7 +237,7 @@ public class FeaturesFragment extends Fragment {
                     .putString(io.github.somilkhan.instaeclipse2.utils.crash.CrashReportProvider.PREF_PATH, path)
                     .commit();
             io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(requireContext(), getString(R.string.ie_crash_folder_updated), Toast.LENGTH_SHORT).show();
-            if ("app".equals(currentMenu)) loadAppMenu();
+            if ("app".equals(currentMenu)) refreshVisibleMenu();
         });
 
         dirPickerLauncher = registerForActivityResult(new ActivityResultContracts.OpenDocumentTree(), uri -> {
@@ -1443,7 +1443,7 @@ public class FeaturesFragment extends Fragment {
         b.putExtra("key", "exactTimestampFormat");
         b.putExtra("value", pattern);
         io.github.somilkhan.instaeclipse2.utils.core.CommonUtils.broadcastToInstagram(requireContext(), b);
-        loadFeedMenu();
+        refreshVisibleMenu();
     }
 
     /** Which tab Instagram opens on (saved as the "startupTab" string pref). */
@@ -1505,14 +1505,14 @@ public class FeaturesFragment extends Fragment {
         if (trusted) {
             b.setPositiveButton(R.string.ie_clone_untrust, (d, w) -> {
                 io.github.somilkhan.instaeclipse2.utils.ipc.CloneTrust.untrust(ctx, pkg);
-                if ("app".equals(currentMenu)) loadAppMenu();
+                if ("app".equals(currentMenu)) refreshVisibleMenu();
             });
         } else if (sha != null) {
             b.setPositiveButton(R.string.ie_clone_trust, (d, w) -> {
                 boolean ok = io.github.somilkhan.instaeclipse2.utils.ipc.CloneTrust.trust(ctx, pkg);
                 io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(ctx,
                         getString(ok ? R.string.ie_clone_trusted_toast : R.string.ie_clone_trust_failed), Toast.LENGTH_LONG).show();
-                if ("app".equals(currentMenu)) loadAppMenu();
+                if ("app".equals(currentMenu)) refreshVisibleMenu();
             });
         }
         b.show();
@@ -1528,7 +1528,7 @@ public class FeaturesFragment extends Fragment {
                 .remove(io.github.somilkhan.instaeclipse2.utils.crash.CrashReportProvider.PREF_URI)
                 .remove(io.github.somilkhan.instaeclipse2.utils.crash.CrashReportProvider.PREF_PATH)
                 .commit();
-        if ("app".equals(currentMenu)) loadAppMenu();
+        if ("app".equals(currentMenu)) refreshVisibleMenu();
     }
 
     private void openInstagram() {
@@ -1561,16 +1561,6 @@ public class FeaturesFragment extends Fragment {
     }
 
     // ── Piko ports (batch 2): pickers ──────────────────────────────────────────
-
-    private FeatureItem externalPackageItem() {
-        String pkg = localCache.getString("externalDownloaderPackage", "");
-        FeatureItem item = createClickable(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_feat_external_downloader_pkg) + "  ·  "
-                + (pkg.isEmpty() ? getString(R.string.ig_feat_any) : pkg),
-                () -> editStringPref(R.string.ig_feat_external_downloader_pkg, R.string.ig_feat_external_downloader_pkg_hint,
-                        "externalDownloaderPackage", this::loadPostMenuMenu));
-        item.requiresAnyOf = Arrays.asList("externalDownloader");
-        return item;
-    }
 
     /** One-line text setting (usernames list or package name). */
     private void editStringPref(int titleRes, int hintRes, String key, Runnable reload) {
@@ -1646,7 +1636,7 @@ public class FeaturesFragment extends Fragment {
                                     System.currentTimeMillis(), durations[which]));
                             putBoolPref("isDistractionFree", true);
                             putBoolPref("isExtremeMode", true);
-                            loadDistractionMenu();
+                            refreshVisibleMenu();
                         })
                         .setNegativeButton(R.string.ig_dialog_cancel, null)
                         .show())
@@ -1679,7 +1669,7 @@ public class FeaturesFragment extends Fragment {
                 .setSingleChoiceItems(labels, sel, (dialog, which) -> {
                     putIntPref("autoClearCacheSizeMb", values[which]);
                     dialog.dismiss();
-                    loadAppMenu();
+                    refreshVisibleMenu();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -1829,7 +1819,7 @@ public class FeaturesFragment extends Fragment {
                     io.github.somilkhan.instaeclipse2.utils.core.CommonUtils.broadcastToInstagram(requireContext(), b);
 
                     dialog.dismiss();
-                    loadReelsMenu();
+                    refreshVisibleMenu();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

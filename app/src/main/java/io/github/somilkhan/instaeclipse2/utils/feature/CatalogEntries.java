@@ -9,7 +9,7 @@ package io.github.somilkhan.instaeclipse2.utils.feature;
 final class CatalogEntries {
     private CatalogEntries() {}
 
-    static Entry[] build() {
-        return new Entry[0];
+    static FeatureCatalog.Entry[] build() {
+        return new FeatureCatalog.Entry[0];
     }
 }
