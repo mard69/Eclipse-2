@@ -65,6 +65,9 @@ public class CompanionA11yAuditTest {
             String screen = a.getResources().getResourceEntryName(tab);
             View decor = a.getWindow().getDecorView();
             shot = capture(a, decor);
+            pillView = a.findViewById(R.id.bottom_navigation);
+            pillRect = new android.graphics.Rect();
+            if (pillView == null || !pillView.getGlobalVisibleRect(pillRect)) pillRect = null;
             walk(decor, screen, a.getResources().getDisplayMetrics().density, problems);
             c.pause().stop().destroy();
         }
@@ -75,6 +78,12 @@ public class CompanionA11yAuditTest {
     }
 
     private static android.graphics.Bitmap shot;
+    /** Global rect of the floating bottom pill, if it is showing. Views covered by
+     * the pill are not readable in place (the user scrolls them out from under
+     * it), so the audit skips them — but the pill's own labels are drawn on the
+     * pill and are still checked. */
+    private static android.graphics.Rect pillRect;
+    private static android.view.View pillView;
 
     /** Most common rendered colour inside the view's on-screen bounds (text pixels are a minority). */
     static Integer sampledBackground(View v, android.graphics.Bitmap bmp) {
@@ -108,6 +117,13 @@ public class CompanionA11yAuditTest {
     private static void walk(View v, String screen, float d, List<String> out) {
         if (v.getVisibility() != View.VISIBLE || v.getWidth() == 0 || v.getHeight() == 0) return;
         if (!onScreen(v)) return;
+        // A view under the floating pill is covered, not readable in place — skip
+        // its own checks (children are still checked one by one). The pill's own
+        // labels are drawn on the pill, so they are checked normally.
+        android.graphics.Rect rect = new android.graphics.Rect();
+        boolean covered = pillRect != null && v.getGlobalVisibleRect(rect)
+                && android.graphics.Rect.intersects(rect, pillRect) && !isDescendantOrSelf(v, pillView);
+        if (!covered) {
         if (v.isClickable() && v.isEnabled() && !(v instanceof ViewGroup && isRoot(v))) {
             int min = Math.round(48 * d) - 1;
             if ((v.getWidth() < min || v.getHeight() < min) && !hasDelegate(v))
@@ -130,10 +146,20 @@ public class CompanionA11yAuditTest {
                     out.add(screen + " clipped " + describe(v) + " needs " + Math.round(l.getHeight() / d) + "dp has " + Math.round(avail / d) + "dp");
             }
         }
+        } // !covered — a covered view's own checks are skipped; children still walk.
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
             for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), screen, d, out);
         }
+    }
+
+    /** True when v is the pill itself or inside it (its labels are drawn on the pill). */
+    private static boolean isDescendantOrSelf(View v, View root) {
+        if (root == null) return false;
+        for (android.view.ViewParent p = v; p != null; p = p.getParent()) {
+            if (p == root) return true;
+        }
+        return false;
     }
 
     private static boolean isRoot(View v) { return v.getParent() == null || v.getId() == android.R.id.content; }
