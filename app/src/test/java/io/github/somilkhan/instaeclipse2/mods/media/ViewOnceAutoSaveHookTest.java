@@ -3,7 +3,10 @@ package io.github.somilkhan.instaeclipse2.mods.media;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
+
+import com.instagram.feed.media.Media;
 
 import org.junit.Test;
 
@@ -95,5 +98,34 @@ public class ViewOnceAutoSaveHookTest {
         assertFalse(ViewOnceAutoSaveHook.isLargeEnough(10000, 1000000)); // avatar / thumbnail
         assertFalse(ViewOnceAutoSaveHook.isLargeEnough(0, 1000000));
         assertFalse(ViewOnceAutoSaveHook.isLargeEnough(250000, 0));
+    }
+
+    /** Stand-in for a DM message carrying a Media and an ephemeral view_mode. */
+    @SuppressWarnings("unused")
+    static class FakeRavenMessage {
+        Media media = new Media();
+        String view_mode;
+
+        FakeRavenMessage(String mode) {
+            view_mode = mode;
+        }
+    }
+
+    @Test
+    public void downloadableViewOnceMediaReturnsRavenMedia() {
+        FakeRavenMessage raven = new FakeRavenMessage("once");
+        assertSame(raven.media, ViewOnceAutoSaveHook.downloadableViewOnceMedia(raven));
+        FakeRavenMessage replayable = new FakeRavenMessage("replayable");
+        assertSame(replayable.media, ViewOnceAutoSaveHook.downloadableViewOnceMedia(replayable));
+    }
+
+    @Test
+    public void downloadableViewOnceMediaRejectsNormalPhoto() {
+        // v7 (ChatGPT fix #4): the seen reporter carries no message object, so the
+        // cached message may be an unrelated normal DM photo. The old code fell
+        // through to findMedia() and would have saved THAT photo instead.
+        FakeRavenMessage normal = new FakeRavenMessage("permanent");
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(normal));
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(null));
     }
 }

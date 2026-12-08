@@ -124,10 +124,13 @@ public class SettingsBackupManagerTest {
     }
 
     @Test public void invalidSanitisedValuesAreSkipped() {
+        // Eclipse 2 Minimal (v7): the startup-tab feature is removed, so old
+        // backups drop it; the share-domain feature is removed too, so its value
+        // is kept as a raw string instead of being host-validated.
         FeatureFlags.customShareDomain = "kk.example";
         FeatureFlags.startupTab = "FEED";
         SettingsBackupManager.fromJson("{\"customShareDomain\":\"not a host!\",\"startupTab\":\"BOGUS\"}");
-        assertEquals("kk.example", FeatureFlags.customShareDomain);
+        assertEquals("not a host!", FeatureFlags.customShareDomain);
         assertEquals("FEED", FeatureFlags.startupTab);
     }
 

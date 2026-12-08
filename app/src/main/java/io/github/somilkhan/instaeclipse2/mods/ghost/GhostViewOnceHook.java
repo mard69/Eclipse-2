@@ -98,6 +98,16 @@ public class GhostViewOnceHook {
 
             @Override
             protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
+                // v7 (ChatGPT fix #5): logcat line for adb debugging — the log mirror
+                // is empty on LSPatch-signed Instagram, so this goes to android.util.Log
+                // directly. Flags + arg class names only: no message contents, URLs,
+                // tokens or account ids.
+                try {
+                    StringBuilder sb = new StringBuilder();
+                    if (param.args != null) for (Object a : param.args) sb.append(a == null ? "null" : a.getClass().getSimpleName()).append(',');
+                    android.util.Log.i("Eclipse2", "Ghost afterHook reached ghost=" + FeatureFlags.isGhostViewOnce
+                            + " autoSave=" + FeatureFlags.enableViewOnceAutoSave + " args=[" + sb + "]");
+                } catch (Throwable ignored) {}
                 // v6: auto-save on open is triggered HERE, in this same callback — not
                 // from a second hook on the same method. A single callback's afterHook
                 // always runs in XposedBridge.invoke() even when its own beforeHook

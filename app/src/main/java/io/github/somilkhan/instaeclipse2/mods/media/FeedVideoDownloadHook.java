@@ -3360,4 +3360,219 @@ public class FeedVideoDownloadHook {
     private static int dp(Context ctx, int v) {
         return (int) (v * ctx.getResources().getDisplayMetrics().density);
     }
+
+    // ── Moved from StoryDownloadHook (v7 minimal) ─────────────────────────────
+    // The story-download feature hook is gone, but these static media helpers are
+    // still used by the kept download paths (VoiceMessageDownloadHook.downloadDmMedia
+    // and SelectedMediaAdapter), so they live here now, in the kept downloader.
+    // originalVideoFromSelected uses this class's findVideoUrlInObject (identical
+    // to StoryDownloadHook's findVideoUrl).
+
+    static Object[] largestImage(Object media) {
+        List<CandidateInfo> candidates = new ArrayList<>();
+        collectImageCandidates(media, candidates, Collections.newSetFromMap(new IdentityHashMap<>()), 0, true);
+        CandidateInfo best = null;
+        for (CandidateInfo c : candidates) if (best == null || c.area > best.area) best = c;
+        return best == null ? null : new Object[]{best.url, best.area};
+    }
+
+    static String originalVideoFromSelected(Object media) {
+        String video = bestVideoUrlFromMedia(media);
+        if (video == null) video = findVideoUrlInObject(media,
+                Collections.newSetFromMap(new IdentityHashMap<>()), 0);
+        if (video != null) return video;
+        List<String> urls = new ArrayList<>();
+        scanCdnUrls(media, urls, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
+        for (String url : urls) if (isVideoUrl(url)) return url;
+        return null;
+    }
+
+    static String originalImageFromSelected(Context context, Object media) {
+        String image = imageUrlFromMedia(context, media);
+        if (image != null && isVideoUrl(image)) image = null;
+        if (image != null) return image;
+        // Fields only: this runs on the main thread at the Download tap. Probing every no-arg
+        // method of the reachable 458 Pando models (JNI-backed) crashed Instagram on Stories.
+        List<CandidateInfo> candidates = new ArrayList<>();
+        collectImageCandidates(media, candidates, Collections.newSetFromMap(new IdentityHashMap<>()), 0, false);
+        if (!candidates.isEmpty()) {
+            candidates.sort((a, b) -> Integer.compare(b.area, a.area));
+            return candidates.get(0).url;
+        }
+        List<String> urls = new ArrayList<>();
+        scanCdnUrls(media, urls, 0, Collections.newSetFromMap(new IdentityHashMap<>()));
+        urls.removeIf(FeedVideoDownloadHook::isVideoUrl);
+        return urls.isEmpty() ? null : pickBestUrl(urls);
+    }
+
+    private static void scanCdnUrls(Object obj, List<String> out, int depth, Set<Object> visited) {
+        if (obj == null || depth > 5 || out.size() >= 20) return;
+        if (!visited.add(obj)) return;
+        String cn = obj.getClass().getName();
+        if (cn.startsWith("android.") || cn.startsWith("java.lang.") || cn.startsWith("kotlin.")) return;
+
+        Class<?> cls = obj.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                try {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    f.setAccessible(true);
+                    Object val = f.get(obj);
+                    if (val == null) continue;
+                    if (val instanceof String s) {
+                        if (isCdnUrl(s) && !out.contains(s)) out.add(s);
+                    } else if (val instanceof List<?> list) {
+                        for (Object item : list) scanCdnUrls(item, out, depth + 1, visited);
+                    } else {
+                        String vcn = val.getClass().getName();
+                        if (vcn.startsWith("X.") || vcn.startsWith("com.instagram.")
+                                || vcn.startsWith("com.facebook.")) {
+                            scanCdnUrls(val, out, depth + 1, visited);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    private static void collectImageCandidates(Object obj, List<CandidateInfo> out,
+                                               Set<Object> visited, int depth, boolean probeMethods) {
+        if (obj == null || depth > 7 || out.size() >= 40) return;
+        if (!visited.add(obj)) return;
+
+        String cn = obj.getClass().getName();
+        if (cn.startsWith("android.") || cn.startsWith("java.lang.") || cn.startsWith("kotlin.")) return;
+
+        // Scan this object's own fields looking for (url + dims) pattern
+        String candidateUrl = null;
+        List<Integer> dims = new ArrayList<>();
+
+        Class<?> cls = obj.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                f.setAccessible(true);
+                try {
+                    if (f.getType() == String.class) {
+                        String v = (String) f.get(obj);
+                        if (v != null && isCdnUrl(v) && !isVideoUrl(v)) candidateUrl = v;
+                    } else if (f.getType() == int.class) {
+                        int v = f.getInt(obj);
+                        if (v >= 50 && v <= 20_000) dims.add(v);
+                    } else if (f.getType() == long.class) {
+                        long v = f.getLong(obj);
+                        if (v >= 50 && v <= 20_000) dims.add((int) v);
+                    }
+                } catch (Throwable ignored) {}
+            }
+            cls = cls.getSuperclass();
+        }
+
+        // Method probe for Pando/LiveTree JNI-backed nodes — data not exposed as Java fields
+        if (probeMethods && (cn.startsWith("X.") || cn.startsWith("com.instagram.") || cn.startsWith("com.facebook."))) {
+            cls = obj.getClass();
+            while (cls != null && cls != Object.class) {
+                for (Method m : cls.getDeclaredMethods()) {
+                    if (m.getParameterCount() != 0) continue;
+                    try {
+                        m.setAccessible(true);
+                        Class<?> ret = m.getReturnType();
+                        if (ret == String.class) {
+                            Object r = m.invoke(obj);
+                            if (r instanceof String s && isCdnUrl(s) && !isVideoUrl(s)
+                                    && candidateUrl == null) candidateUrl = s;
+                        } else if (ret == int.class) {
+                            Object r = m.invoke(obj);
+                            if (r instanceof Integer v && v >= 50 && v <= 20_000) dims.add(v);
+                        } else if (ret == long.class) {
+                            Object r = m.invoke(obj);
+                            if (r instanceof Long v && v >= 50 && v <= 20_000) dims.add((int)(long) v);
+                        }
+                    } catch (Throwable ignored) {}
+                }
+                cls = cls.getSuperclass();
+            }
+        }
+
+        if (candidateUrl != null && dims.size() >= 2) {
+            dims.sort(Collections.reverseOrder());
+            out.add(new CandidateInfo(candidateUrl, dims.get(0) * dims.get(1)));
+            return; // leaf candidate — don't recurse further into it
+        }
+
+        // Not a candidate — recurse into Instagram/Facebook/X. objects and lists
+        cls = obj.getClass();
+        while (cls != null && cls != Object.class) {
+            for (Field f : cls.getDeclaredFields()) {
+                try {
+                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
+                    f.setAccessible(true);
+                    Object val = f.get(obj);
+                    if (val == null) continue;
+                    if (val instanceof List<?> list) {
+                        for (Object item : list)
+                            collectImageCandidates(item, out, visited, depth + 1, probeMethods);
+                    } else if (!(val instanceof String)) {
+                        String vcn = val.getClass().getName();
+                        if (vcn.startsWith("X.") || vcn.startsWith("com.instagram.")
+                                || vcn.startsWith("com.facebook.")) {
+                            collectImageCandidates(val, out, visited, depth + 1, probeMethods);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+            cls = cls.getSuperclass();
+        }
+    }
+
+    private static String pickBestUrl(List<String> urls) {
+        for (String u : urls) if (isVideoUrl(u)) return u;
+        String best = null;
+        int bestArea = 0;
+        for (String u : urls) {
+            int area = parseUrlArea(u);
+            if (area > bestArea) { bestArea = area; best = u; }
+        }
+        return best != null ? best : urls.get(0);
+    }
+
+    private static int parseUrlArea(String url) {
+        int maxArea = 0;
+        int i = 0;
+        while (i < url.length()) {
+            // Find a digit run
+            if (!Character.isDigit(url.charAt(i))) { i++; continue; }
+            int numStart = i;
+            while (i < url.length() && Character.isDigit(url.charAt(i))) i++;
+            // Must be followed by 'x'
+            if (i >= url.length() || url.charAt(i) != 'x') continue;
+            i++; // skip 'x'
+            if (i >= url.length() || !Character.isDigit(url.charAt(i))) continue;
+            int numMid = i;
+            while (i < url.length() && Character.isDigit(url.charAt(i))) i++;
+            try {
+                int w = Integer.parseInt(url.substring(numStart, numMid - 1));
+                int h = Integer.parseInt(url.substring(numMid, i));
+                int area = w * h;
+                if (area > maxArea) maxArea = area;
+            } catch (NumberFormatException ignored) {}
+        }
+        return maxArea;
+    }
+
+    private static boolean isCdnUrl(String url) {
+        if (url == null || url.isEmpty()) return false;
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return false;
+        if (!url.contains("cdninstagram.com") && !url.contains("fbcdn.net")) return false;
+        if (url.contains("/t51.") && url.contains("-19/")) return false; // profile pics
+        return true;
+    }
+
+    private static final class CandidateInfo {
+        final String url;
+        final int    area;
+        CandidateInfo(String url, int area) { this.url = url; this.area = area; }
+    }
+
 }

@@ -42,21 +42,6 @@ public class DownloadFilesTest {
         assertEquals(".._.._payload", DownloadFiles.segment("../../payload", 64));
         assertEquals("abcdef", DownloadFiles.segment("abcdefghi", 6));
     }
-    @Test public void explicitRetryKeepsOriginalIdentityOptionsAndCandidates() {
-        DownloadRequest original = new DownloadRequest("selected", "owner", "fixed.mp4", "<MPD/>",
-                Arrays.asList(new DownloadRequest.Rendition("https://cdninstagram.com/fixture.mp4", 1080, 1920, 30, "avc1", 4000000)),
-                new DownloadRequest.Options(1080, true, false), DownloadRequest.AudioExpectation.PRESENT);
-        DownloadRequest retry = SelectedMediaDownloads.allowFallback(original);
-        assertEquals(original.mediaId, retry.mediaId);
-        assertEquals(original.filename, retry.filename);
-        assertEquals(original.manifest, retry.manifest);
-        assertEquals(original.direct.get(0).url, retry.direct.get(0).url);
-        assertEquals(1080, retry.options.maxShortSide);
-        assertTrue(retry.options.compatibility);
-        assertTrue(retry.options.allowFallback);
-        assertFalse(original.options.allowFallback);
-        assertEquals(original.audio, retry.audio);
-    }
     private static File fixture(int count) throws IOException {
         File file = File.createTempFile("ie-copy-test-", ".bin");
         byte[] bytes = new byte[count]; Arrays.fill(bytes, (byte) 7);

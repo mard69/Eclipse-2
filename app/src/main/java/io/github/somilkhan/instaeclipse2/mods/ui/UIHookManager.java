@@ -1,6 +1,5 @@
 package io.github.somilkhan.instaeclipse2.mods.ui;
 
-import static io.github.somilkhan.instaeclipse2.mods.ghost.ui.GhostEmojiManager.addGhostEmojiNextToInbox;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -31,7 +30,6 @@ import io.github.somilkhan.instaeclipse2.utils.core.SettingsManager;
 import io.github.somilkhan.instaeclipse2.utils.dialog.DialogUtils;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
-import io.github.somilkhan.instaeclipse2.utils.ghost.GhostModeUtils;
 import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.toast.CustomToast;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
@@ -79,47 +77,22 @@ public class UIHookManager {
     // Resource IDs are constant for a given IG install — cache them statically.
     private static volatile int sSearchTabId = 0;
     private static volatile int sActionBarEndId = 0;
-    private static volatile int sInboxButtonId = 0;
-    private static volatile int sDirectTabId = 0;
 
     @SuppressLint("DiscouragedApi")
     private static void ensureIdsCached(Activity activity) {
-        if (sSearchTabId != 0 && sActionBarEndId != 0
-                && sInboxButtonId != 0 && sDirectTabId != 0) return;
+        if (sSearchTabId != 0 && sActionBarEndId != 0) return;
         String pkg = activity.getPackageName();
         android.content.res.Resources res = activity.getResources();
         if (sSearchTabId == 0)
             sSearchTabId = res.getIdentifier("search_tab", "id", pkg);
         if (sActionBarEndId == 0)
             sActionBarEndId = res.getIdentifier("action_bar_end_action_buttons", "id", pkg);
-        if (sInboxButtonId == 0)
-            sInboxButtonId = res.getIdentifier("action_bar_inbox_button", "id", pkg);
-        if (sDirectTabId == 0)
-            sDirectTabId = res.getIdentifier("direct_tab", "id", pkg);
     }
 
     public static void setupHooks(Activity activity) {
-        // Ghost emoji visibility must update on every resume (reflects current ghost state).
-        addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
-
-        // Auto-clear IG cache if it has grown past the configured size (throttled internally).
-        io.github.somilkhan.instaeclipse2.utils.core.CacheAutoClear.maybeClear(activity);
-
-        // Lock DMs: arm the inbox passcode watcher on the main activity (its onCreate is
-        // obfuscated, so a direct hook fails — this runs from the module's resolved main hook).
-        io.github.somilkhan.instaeclipse2.mods.ui.LockDirectMessagesHook.watchActivity(activity);
-
-        // Remove Meta AI: collapse the "About this reel" Content Deep Dive section (AI summary +
-        // "Ask Meta AI…" composer) inside the reel/post action sheet. It is a Litho-rendered
-        // section not reachable via the option/builder hooks, so we strip it at the view level.
-        io.github.somilkhan.instaeclipse2.mods.ui.RemoveMetaAIHook.watchActionSheet(activity);
-
-        // Distraction Free: collapse the story tray / Reels tab at the view level (the network drop
-        // alone leaves IG's cached stories/reels visible on IG 447.0.0.39+).
-        io.github.somilkhan.instaeclipse2.mods.ui.DistractionFreeUIHook.watchActivity(activity);
-
-        // Fancy bio fonts: the bio's "Change font" button opens the module's font picker.
-        io.github.somilkhan.instaeclipse2.mods.ui.FancyBioFontHook.watchActivity(activity);
+        // Eclipse 2 Minimal (v7): setupHooks only wires the Eclipse menu entry (long-press
+        // the search tab). Ghost emoji / DM lock / Meta AI / Distraction Free / bio fonts
+        // were removed with their features.
 
         // Cache resource IDs once per IG install (string table lookup is non-trivial).
         ensureIdsCached(activity);
@@ -206,27 +179,6 @@ public class UIHookManager {
         // Hook getBottomSheetNavigator - Instagram Main
         BottomSheetHookUtil.hookBottomSheetNavigator(Module.dexKitBridge);
 
-        // Hook View.performLongClick — inbox long-press override.
-        // setOnLongClickListener is unreliable when Instagram has a parent-level touch
-        // interceptor or a custom view that overrides long-press dispatch. Hooking
-        // performLongClick() fires BEFORE any listener/interceptor chain and lets us
-        // fully own the event by returning true via setResult.
-        // This only fires when the user actually long-presses something — not a hot path.
-        XposedHelpers.findAndHookMethod(View.class, "performLongClick", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                if (sInboxButtonId == 0 && sDirectTabId == 0) return;
-                View view = (View) param.thisObject;
-                int id = view.getId();
-                if (id != sInboxButtonId && id != sDirectTabId) return;
-                Activity activity = currentActivity;
-                if (activity == null) return;
-                GhostModeUtils.toggleSelectedGhostOptions(activity);
-                VibrationUtil.vibrate(activity);
-                param.setResult(true); // consume — skip Instagram's handler entirely
-            }
-        });
-
         // Hook onResume - Modal
         try {
             LifecycleHookUtil.hookAfter(classLoader, "com.instagram.modal.ModalActivity", "onResume",
@@ -254,8 +206,6 @@ public class UIHookManager {
                 // Instagram's Main is complex; the Inbox/UI might not be inflated immediately.
                 new Handler(Looper.getMainLooper()).postDelayed(() -> {
                     try {
-                        // Add the Ghost Emoji next to Inbox
-                        addGhostEmojiNextToInbox(activity, GhostModeUtils.isGhostModeActive());
 
                         // 3. Show Success Toast
                         if (FeatureFlags.showFeatureToasts && !CustomToast.toastShown) {

@@ -254,13 +254,103 @@ public class SettingsManager {
         CompanionSync.pushAsync(appContext);
 
         FeatureManager.refreshFeatureStatus();
-        if (hostProcess) {
-            io.github.somilkhan.instaeclipse2.mods.ghost.KeepUnsentMessagesHook.onSettingsChanged();
-            io.github.somilkhan.instaeclipse2.mods.ghost.ConversationMenuHook.refreshAll();
-            if (appliedHideState != null && appliedHideState != FeatureFlags.hideSpecificChats)
-                io.github.somilkhan.instaeclipse2.mods.ghost.HideChatsHook.refreshKnownAccounts();
-            appliedHideState = FeatureFlags.hideSpecificChats;
+    }
+
+    /**
+     * isGhostModeEnabled is the Ghost Mode master switch: derive it from its child features and
+     * fix a stale stored copy (older builds always saved false), so the prefs Instagram hands the
+     * companion and the sync log agree with the switch. Not stamped: it is never a user choice.
+     */
+    private static void syncGhostMasterState() {
+        boolean master = FeatureFlags.ghostMasterState();
+        FeatureFlags.isGhostModeEnabled = master;
+        if (!prefs.contains("isGhostModeEnabled") || prefs.getBoolean("isGhostModeEnabled", false) != master) {
+            prefs.edit().putBoolean("isGhostModeEnabled", master).apply();
         }
+    }
+
+    /** Marks keys whose value this save changed, so an older companion value never overrides them. */
+    private static void stampChangedKeys(java.util.Map<String, ?> before) {
+        long now = System.currentTimeMillis();
+        SharedPreferences.Editor e = null;
+        for (java.util.Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            String k = entry.getKey();
+            if (k.startsWith("__")) continue;
+            if (java.util.Objects.equals(before.get(k), entry.getValue())) continue;
+            if (e == null) e = prefs.edit();
+            e.putLong("__igts_" + k, now);
+        }
+        if (e != null) e.apply();
+    }
+
+    /**
+     * Releases Extreme Mode once a timed Focus Lock is over. Idempotent, so it is safe on every
+     * load in both processes; returns true when it changed something.
+     */
+    public static boolean expireFocusLock() {
+        if (!io.github.somilkhan.instaeclipse2.utils.feature.FocusLock.isExpired(
+                FeatureFlags.focusLockUntil, System.currentTimeMillis())) return false;
+        FeatureFlags.isExtremeMode = false;
+        FeatureFlags.focusLockUntil = "";
+        if (prefs != null) prefs.edit().putBoolean("isExtremeMode", false).putString("focusLockUntil", "").apply();
+        return true;
+    }
+
+    public static void loadAllFlags(Context context) {
+        if (prefs == null) {
+            prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
+            // Companion only: carry settings over from builds that used the old name. Inside
+            // Instagram the old file may belong to the original module, and CompanionSync.pull
+            // refills ours from the companion anyway.
+            if (!hostProcess && prefs.getAll().isEmpty()) migrateLegacy(context, prefs);
+        }
+
+        // Eclipse 2 Minimal (v7): only the kept features' prefs are loaded.
+        // Every other flag keeps its field default (false / "" / 0), so a removed
+        // feature can never turn itself back on from a stored pref. In particular
+        // isGhostViewOnce and permanentViewMode are never loaded (always false);
+        // GhostViewOnceHook still installs, because auto-save lives in its callback.
+        FeatureFlags.enableViewOnceDownload = prefs.getBoolean("enableViewOnceDownload", false);
+        FeatureFlags.enableViewOnceAutoSave = prefs.getBoolean("enableViewOnceAutoSave", false);
+        FeatureFlags.hideNotesTray = prefs.getBoolean("hideNotesTray", false);
+
+        // Downloader options used by the view-once save paths.
+        FeatureFlags.downloaderUseOriginal = prefs.getBoolean("downloaderUseOriginal", true);
+        FeatureFlags.downloaderQualityMaxShortSide = prefs.getInt("downloaderQualityMaxShortSide", 0);
+        FeatureFlags.downloaderCompatibility = prefs.getBoolean("downloaderCompatibility", false);
+        FeatureFlags.downloaderAllowFallback = prefs.getBoolean("downloaderAllowFallback", false);
+        FeatureFlags.downloaderUsernameFolder = prefs.getBoolean("downloaderUsernameFolder", false);
+        FeatureFlags.downloaderAddTimestamp = prefs.getBoolean("downloaderAddTimestamp", false);
+        FeatureFlags.offerAudioDownload = prefs.getBoolean("offerAudioDownload", false);
+        FeatureFlags.downloaderCustomPath = prefs.getString("downloaderCustomPath", "");
+        FeatureFlags.downloaderCustomUri = prefs.getString("downloaderCustomUri", "");
+
+        // Custom Theme
+        FeatureFlags.customThemeEnabled = prefs.getBoolean("customThemeEnabled", false);
+        FeatureFlags.themePresetId = prefs.getInt("themePresetId", 1);
+        // #251: "theme in dark mode only" is the default so a custom theme never breaks light mode
+        // (a dark palette's surfaces/text are illegible on IG's light chrome). The old default was 0
+        // ("same theme as dark mode"), which rendered light mode unreadable; migrate it to -1 once
+        // so existing users are fixed, without overriding anyone who later re-selects it on purpose.
+        FeatureFlags.themeLightPresetId = prefs.getInt("themeLightPresetId", -1);
+        if (!prefs.getBoolean("themeLightMigratedV1", false)) {
+            if (FeatureFlags.themeLightPresetId == 0) FeatureFlags.themeLightPresetId = -1;
+            prefs.edit()
+                    .putInt("themeLightPresetId", FeatureFlags.themeLightPresetId)
+                    .putBoolean("themeLightMigratedV1", true)
+                    .apply();
+        }
+        FeatureFlags.themePaletteJson = prefs.getString("themePaletteJson", "");
+
+        for (String flag : ExtrasFeatures.flags()) editor.putBoolean(flag, ExtrasFeatures.get(flag));
+        io.github.somilkhan.instaeclipse2.utils.feature.CatalogPrefs.save(editor);
+
+        editor.apply();
+        stampChangedKeys(before);
+        // Instagram -> companion: so the companion app shows what was just changed here.
+        CompanionSync.pushAsync(appContext);
+
+        FeatureManager.refreshFeatureStatus();
     }
 
     /**
@@ -512,13 +602,6 @@ public class SettingsManager {
         expireFocusLock();
 
         FeatureManager.refreshFeatureStatus();
-        if (hostProcess) {
-            io.github.somilkhan.instaeclipse2.mods.ghost.KeepUnsentMessagesHook.onSettingsChanged();
-            io.github.somilkhan.instaeclipse2.mods.ghost.ConversationMenuHook.refreshAll();
-            if (appliedHideState != null && appliedHideState != FeatureFlags.hideSpecificChats)
-                io.github.somilkhan.instaeclipse2.mods.ghost.HideChatsHook.refreshKnownAccounts();
-            appliedHideState = FeatureFlags.hideSpecificChats;
-        }
     }
 
     private static double readDoublePref(SharedPreferences p, String key, double fallback) {

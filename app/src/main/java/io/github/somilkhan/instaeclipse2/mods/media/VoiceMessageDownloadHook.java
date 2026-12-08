@@ -87,9 +87,6 @@ public class VoiceMessageDownloadHook {
     // appears for normal users, so the action alone identifies our tap (COPY_TEXT would be
     // indistinguishable from IG's own Copy row on text messages).
     private static final String TRANSLATE_CARRIER = "DEBUG";
-    // Bulk unsend row carrier: another staff-only action (never shown to normal users).
-    private static final String BULK_CARRIER = "REPORT_BUG_FOR_VISUAL_MEDIA";
-
     private static volatile Object lastMessage;
     private static volatile long lastMessageAt;
     // v4: decision carried from the factory beforeHook to its afterHook on the same
@@ -129,8 +126,6 @@ public class VoiceMessageDownloadHook {
                             if (param.getResult() != null) {
                                 lastMessage = param.getResult();
                                 lastMessageAt = System.currentTimeMillis();
-                                if (param.args.length > 0 && !(param.args[0] instanceof String))
-                                    io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.onLookup(param.args[0]);
                             }
                         }
                     });
@@ -163,6 +158,13 @@ public class VoiceMessageDownloadHook {
                         // non-visual menu opened within 5 s.
                         lastVisualMenuAt = 0;
                         lastMenuShowViewOnce = false;
+                        // v7 (ChatGPT fix #5): logcat line for adb debugging — the log
+                        // mirror is empty on LSPatch-signed Instagram, so this goes to
+                        // android.util.Log directly. Arg types + list sizes only: no
+                        // message contents, URLs, tokens or account ids.
+                        try {
+                            android.util.Log.i("Eclipse2", "Menu factory invoked args=" + describeFactoryArgs(param.args));
+                        } catch (Throwable ignored) {}
                         if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) {
                             // v4 diagnostic: this used to return silently, so a switched-off
                             // feature or a missing 11-param LongPressActionData constructor
@@ -232,10 +234,7 @@ public class VoiceMessageDownloadHook {
                         for (int i = 0; i < param.args.length; i++) {
                             if (i != targetList) continue;
                             if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !listHasData(list, data)) continue;
-                            // Bulk unsend: only on messages IG itself lets you unsend (your own).
-                            boolean bulk = FeatureFlags.bulkUnsend && io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.ready()
-                                    && hasRow(list, "UNSEND");
-                            if (url == null && text == null && !viewOnceCandidate && !bulk && !visualRow) {
+                            if (url == null && text == null && !viewOnceCandidate && !visualRow) {
                                 if (msg != null && FeatureFlags.enableVoiceDownload) dumpTypes(msg);
                                 return;
                             }
@@ -260,17 +259,6 @@ public class VoiceMessageDownloadHook {
                                         pendingText = text;
                                         wireRowWhenShown(translateLabel(), act -> translate(act));
                                     }
-                                }
-                            }
-                            if (bulk) {
-                                // styled from IG's own Unsend row, so it keeps the same icon
-                                Object unsendRow = template;
-                                for (Object r : list) if ("UNSEND".equals(actionName(r))) unsendRow = r;
-                                Object row = buildRow(ctor, unsendRow, c, bulkLabel(), "", BULK_CARRIER);
-                                if (row != null) {
-                                    copy.add(row);
-                                    pendingBulk = msg;
-                                    wireRowWhenShown(bulkLabel(), act -> bulkUnsend(act));
                                 }
                             }
                             // Show the row whenever this menu is for a visual message — IG's
@@ -324,8 +312,6 @@ public class VoiceMessageDownloadHook {
                         // ViewModel itself: its fields may hold the message object that
                         // neither the factory arguments nor the lookup cache carried.
                         if (!FeatureFlags.enableViewOnceDownload) return;
-                        if (!lastMenuShowViewOnce) return;
-                        if (System.currentTimeMillis() - lastVisualMenuAt > 5000) return;
                         Object vmObj = param.getResult();
                         if (vmObj == null) return;
                         if (messageClass != null) {
@@ -338,13 +324,19 @@ public class VoiceMessageDownloadHook {
                         List<ActionList> lists = findActionLists(vmObj, data);
                         boolean present = false;
                         ActionList target = null;
+                        boolean visual = false;
                         for (ActionList al : lists) {
                             if (target == null) target = al;
                             for (Object r : al.list) if (rowHasLabel(r, viewOnceLabel())) { present = true; break; }
-                            if (hasRow(al.list, "REPORT_BUG_FOR_VISUAL_MEDIA")) target = al;
+                            if (hasRow(al.list, "REPORT_BUG_FOR_VISUAL_MEDIA")) { target = al; visual = true; }
                         }
-                        ModuleLog.line(TAG + "afterMenu: lists=" + lists.size() + " rowPresent=" + present + " vmMessage=" + (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000));
-                        if (present || target == null) return;
+                        ModuleLog.line(TAG + "afterMenu: lists=" + lists.size() + " rowPresent=" + present + " visual=" + visual + " flag=" + lastMenuShowViewOnce + " vmMessage=" + (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000));
+                        // v7 (ChatGPT fix #2): do not trust the beforeHook flag alone — if it
+                        // returned early (no target list / no candidate), this afterHook used
+                        // to give up too, so the second row path was never an independent
+                        // fallback. Re-evaluate the visual signal from THIS ViewModel's own
+                        // lists: IG's own visual row proves this menu is for a raven message.
+                        if (!shouldAppendViewOnceRow(lastMenuShowViewOnce, lastVisualMenuAt, System.currentTimeMillis(), visual, present, target != null)) return;
                         Object template = target.list.get(0);
                         for (Object r : target.list) {
                             String an = actionName(r);
@@ -455,40 +447,6 @@ public class VoiceMessageDownloadHook {
                 });
                 dispatchers++;
             }
-            // Row taps of the long-press menu go through the static method of the menu controller
-            // that takes a LongPressActionData (MessageActionsController.A02 on 452).
-            for (MethodData md : bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                    .paramTypes(ACTION_DATA, null, "java.lang.String")))) {
-                Method m = md.getMethodInstance(cl);
-                if (!Modifier.isStatic(m.getModifiers())) continue;
-                XposedBridge.hookMethod(m, new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        if (!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend) return;
-                        Object row = null;
-                        for (Object a : param.args) if (data.isInstance(a)) row = a;
-                        if (row == null) return;
-                        if (isOurRow(row, bulkLabel(), BULK_CARRIER)) {
-                            param.setResult(null);
-                            bulkUnsend(null);
-                            return;
-                        }
-                        if (isOurRow(row, translateLabel(), TRANSLATE_CARRIER)) {
-                            ModuleLog.line(TAG + "row tap: translate");
-                            param.setResult(null);
-                            translate(null);
-                            return;
-                        }
-                        if (!FeatureFlags.enableVoiceDownload || !isSaveMedia(row)) return;
-                        Object msg = recentMessage();
-                        String url = msg != null ? audioUrl(msg) : null;
-                        ModuleLog.line(TAG + "row tap: voice=" + (url != null));
-                        if (url == null) return;
-                        startDownload(null, url);
-                    }
-                });
-                dispatchers++;
-            }
             // "Action selected" listeners: (ActionEnum, String) -> void, e.g. X.0lMj.E5t on 452.
             if (ctor != null) {
                 String actionEnum = ctor.getParameterTypes()[2].getName();
@@ -500,11 +458,6 @@ public class VoiceMessageDownloadHook {
                     XposedBridge.hookMethod(m, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                            if (FeatureFlags.bulkUnsend && param.args[0] instanceof Enum<?> be && BULK_CARRIER.equals(be.name())) {
-                                param.setResult(null);
-                                bulkUnsend(null);
-                                return;
-                            }
                             if (FeatureFlags.translateMessages && param.args[0] instanceof Enum<?> te && TRANSLATE_CARRIER.equals(te.name())) {
                                 ModuleLog.line(TAG + "action selected: translate");
                                 param.setResult(null);
@@ -524,102 +477,12 @@ public class VoiceMessageDownloadHook {
                     dispatchers++;
                 }
             }
-            // Compose menu rows: every method that reads the row label field and takes a Kotlin
-            // Function1 click callback (X.0Ssj.A00 on 452). Wrap the callback so a tap on our row
-            // downloads; other rows are passed through untouched.
-            int composeRows = 0;
-            try {
-                java.lang.reflect.Field labelField = null;
-                for (Field f : data.getDeclaredFields()) {
-                    if (f.getType() == String.class && !Modifier.isStatic(f.getModifiers())) {
-                        // label = constructor param 8 (index 7); pick the field set from it
-                        Class<?>[] cp = ctor.getParameterTypes();
-                        Object style = cp[1].isEnum() ? cp[1].getEnumConstants()[0] : null;
-                        Object act = cp[2].getEnumConstants()[0];
-                        ctor.setAccessible(true);
-                        Object probe = ctor.newInstance(null, style, act, null, null, null, null, "ie", null, null, null);
-                        f.setAccessible(true);
-                        if ("ie".equals(f.get(probe))) { labelField = f; break; }
-                    }
-                }
-                if (labelField != null) {
-                    labelFieldRef = labelField;
-                    final Field lf = labelField;
-                    String desc = "L" + ACTION_DATA.replace('.', '/') + ";->" + lf.getName() + ":Ljava/lang/String;";
-                    Class<?> fn1 = cl.loadClass("kotlin.jvm.functions.Function1");
-                    for (MethodData md : bridge.findMethod(FindMethod.create().matcher(MethodMatcher.create()
-                            .addUsingField(desc)))) {
-                        if (!md.isMethod()) continue;
-                        Method m;
-                        try { m = md.getMethodInstance(cl); } catch (Throwable t) { continue; }
-                        boolean takesFn = false;
-                        for (Class<?> pt : m.getParameterTypes()) if (pt == fn1) takesFn = true;
-                        if (!takesFn) continue;
-                        XposedBridge.hookMethod(m, new XC_MethodHook() {
-                            @Override
-                            protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                                if (!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend) return;
-                                for (int i = 0; i < param.args.length; i++) {
-                                    Object orig = param.args[i];
-                                    if (!fn1.isInstance(orig) || java.lang.reflect.Proxy.isProxyClass(orig.getClass())) continue;
-                                    param.args[i] = java.lang.reflect.Proxy.newProxyInstance(cl, new Class<?>[]{fn1}, (proxy, method, margs) -> {
-                                        if (method.getName().equals("invoke") && margs != null && margs.length == 1
-                                                && data.isInstance(margs[0]) && isOurRow(margs[0], bulkLabel(), BULK_CARRIER)) {
-                                            dismissMenu();
-                                            bulkUnsend(null);
-                                            return null;
-                                        }
-                                        if (method.getName().equals("invoke") && margs != null && margs.length == 1
-                                                && data.isInstance(margs[0]) && isOurRow(margs[0], translateLabel(), TRANSLATE_CARRIER)) {
-                                            ModuleLog.line(TAG + "compose row tap: translate");
-                                            dismissMenu();
-                                            translate(null);
-                                            return null;
-                                        }
-                                        if (method.getName().equals("invoke") && margs != null && margs.length == 1
-                                                && data.isInstance(margs[0]) && isOurRow(margs[0], downloadLabel(), CARRIER)) {
-                                            Object msg = recentMessage();
-                                            String url = msg != null ? audioUrl(msg) : null;
-                                            ModuleLog.line(TAG + "compose row tap: voice=" + (url != null));
-                                            if (url != null) {
-                                                startDownload(null, url);
-                                                dismissMenu();
-                                                return null;
-                                            }
-                                        }
-                                        if (method.getDeclaringClass() == Object.class) {
-                                            if (method.getName().equals("equals")) return proxy == margs[0];
-                                            if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
-                                            if (method.getName().equals("toString")) return "IEWrappedClick";
-                                        }
-                                        return method.invoke(orig, margs);
-                                    });
-                                }
-                            }
-                        });
-                        composeRows++;
-                    }
-                }
-            } catch (Throwable t) {
-                ModuleLog.line(TAG + "⚠️ compose rows: " + t + " / " + t.getCause());
-            }
-            ModuleLog.line(TAG + "compose row hooks=" + composeRows + " (label field "
-                    + (labelFieldRef != null ? labelFieldRef.getName() : "not found") + ")");
             ModuleLog.line(TAG + "✅ lookups=" + lookups + " factories=" + factories + " dispatchers=" + dispatchers
                     + " mapper=" + (audioMapper != null) + " message=" + (messageClass != null ? messageClass.getName() : "?"));
             if (factories > 0 && dispatchers > 0) {
-                FeatureStatusTracker.setHooked("VoiceDownload");
-                FeatureStatusTracker.setHooked("DmMediaDownload");
+                // Eclipse 2 Minimal (v7): only the kept view-once save is reported.
                 FeatureStatusTracker.setHooked("ViewOnceDownload");
             }
-            if (factories > 0 && labelFieldRef != null) {
-                FeatureStatusTracker.setHooked("ChatTranslate");
-            } else if (FeatureFlags.translateMessages) {
-                // Translate needs the row label field; without it the row never shows.
-                ModuleLog.line(TAG + "⚠️ translate row unavailable: factories=" + factories + " labelField=" + (labelFieldRef != null));
-                FeatureStatusTracker.setBroken("ChatTranslate");
-            }
-            io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.install(bridge, cl, messageClass);
         } catch (Throwable t) {
             ModuleLog.line(TAG + "❌ " + t);
         }
@@ -631,7 +494,14 @@ public class VoiceMessageDownloadHook {
      */
     private static void wireRowWhenShown(String label, java.util.function.Consumer<Activity> onTap) {
         android.app.Activity act = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-        if (act == null) return;
+        // v7 (ChatGPT fix #3): the label-text poll is the only tap path the kept
+        // view-once row has (the compose-label probe is gone with that feature),
+        // so a missing activity or a row that never appears must be visible in
+        // the log instead of failing silently.
+        if (act == null) {
+            ModuleLog.line(TAG + "wire row: no foreground activity for label '" + label + "'");
+            return;
+        }
         android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
         final int[] tries = {0};
         h.post(new Runnable() {
@@ -640,6 +510,7 @@ public class VoiceMessageDownloadHook {
                 android.view.View row = findRow(act.getWindow().getDecorView(), label);
                 if (row == null) {
                     if (++tries[0] < 25) h.postDelayed(this, 80);
+                    else ModuleLog.line(TAG + "wire row: gave up after 2s, no row with label '" + label + "' on screen");
                     return;
                 }
                 row.setOnClickListener(v -> {
@@ -713,18 +584,6 @@ public class VoiceMessageDownloadHook {
         return "voice";
     }
 
-    /** Our injected row with this label (carried by the CARRIER action, so IG's own rows with the
-     *  same text, e.g. its native "Translate", never match). */
-    private static boolean isOurRow(Object row, String label, String carrier) {
-        try {
-            Field lf = labelFieldRef;
-            return lf != null && label.equals(lf.get(row)) && carrier.equals(actionName(row));
-        } catch (Throwable t) {
-            return false;
-        }
-    }
-
-    private static volatile Field labelFieldRef;
     private static volatile String pendingText;
 
     private static String downloadLabel() {
@@ -738,24 +597,32 @@ public class VoiceMessageDownloadHook {
     }
 
     private static volatile long lastTranslateAt;
-    private static volatile long lastBulkAt;
-    private static volatile Object pendingBulk;
 
-    private static String bulkLabel() {
-        Context c = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
-        return c != null ? I18n.t(c, R.string.ig_bulk_unsend_row) : "Unsend multiple";
+    /**
+     * v7 (ChatGPT fix #2): whether the afterHook should append the "Download view
+     * once" row to the returned ViewModel's action list. The beforeHook's decision
+     * (fresh: within 5 s) is one way in; a visual row in THIS ViewModel's own lists
+     * is an independent second way in, so a beforeHook early return no longer kills
+     * the fallback. Never appends twice, and never without a target list.
+     */
+    static boolean shouldAppendViewOnceRow(boolean beforeHookDecision, long beforeHookAtMs, long nowMs,
+                                           boolean visualRowInViewModel, boolean rowAlreadyPresent, boolean hasTargetList) {
+        if (rowAlreadyPresent || !hasTargetList) return false;
+        if (beforeHookDecision && nowMs - beforeHookAtMs <= 5000) return true;
+        return visualRowInViewModel;
     }
 
-    /** Opens the bulk-unsend picker for the long-pressed message (several tap paths fire). */
-    private static void bulkUnsend(Activity act) {
-        if (System.currentTimeMillis() - lastBulkAt < 1500) return;
-        lastBulkAt = System.currentTimeMillis();
-        Object msg = pendingBulk != null ? pendingBulk : recentMessage();
-        Activity a = act != null ? act : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-        if (a == null) return;
-        // after the menu has closed
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                () -> io.github.somilkhan.instaeclipse2.mods.ghost.BulkUnsend.show(a, msg), 250);
+    /** Arg types (+ list sizes) for the logcat menu-factory line — never values. */
+    private static String describeFactoryArgs(Object[] args) {
+        if (args == null) return "null";
+        StringBuilder sb = new StringBuilder();
+        sb.append('[').append(args.length).append("] ");
+        for (Object a : args) {
+            if (a == null) sb.append("null,");
+            else if (a instanceof List<?> l) sb.append("List(").append(l.size()).append("),");
+            else sb.append(a.getClass().getSimpleName()).append(',');
+        }
+        return sb.toString();
     }
 
     /** True when the menu list has a row carrying IG's {@code action}. */
@@ -832,15 +699,6 @@ public class VoiceMessageDownloadHook {
         if (s == null || s.trim().isEmpty()) return false;
         if (s.startsWith("mid.") || s.matches("[0-9]+")) return false;
         return true;
-    }
-
-    private static void dismissMenu() {
-        android.app.Activity act = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-        if (act == null) return;
-        act.runOnUiThread(() -> {
-            act.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_BACK));
-            act.dispatchKeyEvent(new android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_BACK));
-        });
     }
 
     private static volatile long lastDownloadAt;
@@ -1012,7 +870,7 @@ public class VoiceMessageDownloadHook {
                 List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
                 // a single photo: IG's own URL is sized for the screen; take the largest version
                 if (urls.size() == 1 && !FeedVideoDownloadHook.isVideoUrl(urls.get(0))) {
-                    Object[] big = StoryDownloadHook.largestImage(media);
+                    Object[] big = FeedVideoDownloadHook.largestImage(media);
                     long igArea = urlArea(urls.get(0));
                     ModuleLog.line(TAG + "DM photo: largest=" + (big != null ? big[1] : null) + " ig=" + igArea);
                     if (big != null && igArea > 0 && (int) big[1] > igArea) urls.set(0, (String) big[0]);
@@ -1047,25 +905,18 @@ public class VoiceMessageDownloadHook {
                 g.setAccessible(true);
                 Object v = g.get(row);
                 // the action enum is the constructor's 3rd param type; its values have names like REPLY
-                if (v instanceof Enum<?> e && e.getDeclaringClass() == (saveMediaAction != null ? saveMediaAction.getClass() : e.getDeclaringClass())) {
+                // v7 (ChatGPT fix #1): compare declaring classes on BOTH sides. getClass()
+                // on an enum constant with a class body returns an anonymous subclass
+                // (Action$1), never equal to getDeclaringClass() — the old comparison
+                // made actionName() return null for EVERY row, so hasRow() never matched
+                // the visual row and visualRow was always false.
+                if (v instanceof Enum<?> e && e.getDeclaringClass() == (saveMediaAction != null ? saveMediaAction.getDeclaringClass() : e.getDeclaringClass())) {
                     String n = e.name();
                     if (n.equals(n.toUpperCase(java.util.Locale.ROOT)) && n.length() > 2) return n;
                 }
             }
         } catch (Throwable ignored) {}
         return null;
-    }
-
-    private static boolean isSaveMedia(Object row) {
-        for (Field f : row.getClass().getDeclaredFields()) {
-            if (Modifier.isStatic(f.getModifiers()) || !f.getType().isEnum()) continue;
-            try {
-                f.setAccessible(true);
-                Object v = f.get(row);
-                if (v instanceof Enum<?> e && CARRIER.equals(e.name())) return true;
-            } catch (Throwable ignored) {}
-        }
-        return false;
     }
 
     /** DEBUG: types reachable from a message, to find where the voice clip lives. */

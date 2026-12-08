@@ -122,7 +122,7 @@ final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access {
 
             @Override public String originalVideo(Object receiver) {
                 if (context == null || !adapter.mediaClass.isInstance(receiver)) return null;
-                return story ? StoryDownloadHook.originalVideoFromSelected(receiver)
+                return story ? FeedVideoDownloadHook.originalVideoFromSelected(receiver)
                         : FeedVideoDownloadHook.bestVideoUrlFromMedia(receiver);
             }
 
@@ -139,7 +139,7 @@ final class SelectedMediaAdapter implements SelectedMediaSnapshot.Access {
 
             @Override public String originalImage(Object receiver, boolean carouselChild) {
                 if (context == null || !adapter.mediaClass.isInstance(receiver)) return null;
-                return story ? StoryDownloadHook.originalImageFromSelected(context, receiver)
+                return story ? FeedVideoDownloadHook.originalImageFromSelected(context, receiver)
                         : FeedVideoDownloadHook.originalImageFromSelected(context, receiver, carouselChild);
             }
         };

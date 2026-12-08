@@ -64,7 +64,6 @@ public final class CompanionSync {
             SharedPreferences ig = context.getSharedPreferences(io.github.somilkhan.instaeclipse2.utils.core.SettingsManager.PREF_NAME, Context.MODE_PRIVATE);
             SharedPreferences.Editor e = ig.edit();
             int applied = 0;
-            boolean airplaneChanged = false;
             for (Map.Entry<String, ?> entry : all.entrySet()) {
                 String tsKey = entry.getKey();
                 if (!tsKey.startsWith(TS) || !(entry.getValue() instanceof Long)) continue;
@@ -77,15 +76,12 @@ public final class CompanionSync {
                 else if (v instanceof String) e.putString(key, (String) v);
                 else continue;
                 e.putLong(APPLIED + key, ts);
-                if ("airplaneMode".equals(key)) airplaneChanged = true;
                 applied++;
             }
             if (applied == 0) return false;
             e.commit();
             SettingsManager.loadAllFlags(context);
             FeatureManager.refreshFeatureStatus();
-            // Airplane mode stops / restarts the live connection right away, as in the menu.
-            if (airplaneChanged) io.github.somilkhan.instaeclipse2.mods.extras.AirplaneModeHook.apply();
             ModuleLog.line("(InstaEclipse) Sync: applied " + applied + " setting(s) changed in the companion app");
             return true;
         } catch (Throwable t) {

@@ -8,6 +8,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -103,6 +105,32 @@ public class VoiceMessageDownloadHookTest {
         assertSame(m, VoiceMessageDownloadHook.resolveViewOnceMessage(m));
     }
 
+    /** Stand-in for IG's long-press action enum — SAVE_MEDIA carries a class body,
+     *  exactly like the real enum constants do, so getClass() returns an anonymous
+     *  subclass while getDeclaringClass() returns this enum class. */
+    enum FakeAction {
+        REPLY,
+        SAVE_MEDIA {
+            @Override
+            String describe() { return "save"; }
+        },
+        REPORT_BUG_FOR_VISUAL_MEDIA;
+
+        String describe() { return name(); }
+    }
+
+    /** Stand-in for a LongPressActionData row whose action is an enum field. */
+    @SuppressWarnings("unused")
+    static class FakeEnumRow {
+        FakeAction action;
+        String label;
+
+        FakeEnumRow(FakeAction action, String label) {
+            this.action = action;
+            this.label = label;
+        }
+    }
+
     @Test
     public void listHasDataFindsDataAfterAHeader() {
         // v6: a list whose first element is a timestamp header (not a data row)
@@ -114,5 +142,62 @@ public class VoiceMessageDownloadHookTest {
                 new ArrayList<>(Arrays.asList("11:44 PM", "❤️")), FakeRow.class));
         assertFalse(VoiceMessageDownloadHook.listHasData(new ArrayList<>(), FakeRow.class));
         assertFalse(VoiceMessageDownloadHook.listHasData(null, FakeRow.class));
+    }
+
+    @Test
+    public void actionNameFindsClassBodyEnumConstant() throws Exception {
+        // v7 (ChatGPT fix #1): SAVE_MEDIA has a class body, so getClass() is an
+        // anonymous subclass — the old getClass() comparison made actionName()
+        // return null for EVERY row. With saveMediaAction set to that constant,
+        // the row's action must still resolve to its name.
+        Field f = VoiceMessageDownloadHook.class.getDeclaredField("saveMediaAction");
+        f.setAccessible(true);
+        Object prev = f.get(null);
+        Method actionName = VoiceMessageDownloadHook.class.getDeclaredMethod("actionName", Object.class);
+        actionName.setAccessible(true);
+        try {
+            f.set(null, FakeAction.SAVE_MEDIA);
+            assertEquals("SAVE_MEDIA", actionName.invoke(null, new FakeEnumRow(FakeAction.SAVE_MEDIA, "Save")));
+            assertEquals("REPORT_BUG_FOR_VISUAL_MEDIA",
+                    actionName.invoke(null, new FakeEnumRow(FakeAction.REPORT_BUG_FOR_VISUAL_MEDIA, "Report a Visual Message bug [FB Only]")));
+            assertEquals("REPLY", actionName.invoke(null, new FakeEnumRow(FakeAction.REPLY, "Reply")));
+            // The visual row is recognisable through hasRow() too — this is the
+            // check the beforeHook uses to decide the menu is for a raven message.
+            assertTrue(VoiceMessageDownloadHook.listHasData(
+                    new ArrayList<>(List.of(new FakeEnumRow(FakeAction.REPORT_BUG_FOR_VISUAL_MEDIA, "Report"))),
+                    FakeEnumRow.class));
+        } finally {
+            f.set(null, prev);
+        }
+    }
+
+    @Test
+    public void shouldAppendViewOnceRowFreshFlag() {
+        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, false, false, true));
+        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 6000, false, false, true)); // exactly 5 s
+    }
+
+    @Test
+    public void shouldAppendViewOnceRowStaleFlagWithoutVisual() {
+        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 7000, false, false, true));
+    }
+
+    @Test
+    public void shouldAppendViewOnceRowVisualRowIsIndependentFallback() {
+        // v7 (ChatGPT fix #2): the beforeHook flag is false (it returned early),
+        // but THIS ViewModel's own lists contain IG's visual row — append anyway.
+        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, true, false, true));
+    }
+
+    @Test
+    public void shouldAppendViewOnceRowNoVisualNoFlag() {
+        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, false, false, true));
+    }
+
+    @Test
+    public void shouldAppendViewOnceRowNeverDuplicatesOrWithoutTarget() {
+        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, true, true, true));
+        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, true, false, false));
+        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, true, true, true));
     }
 }

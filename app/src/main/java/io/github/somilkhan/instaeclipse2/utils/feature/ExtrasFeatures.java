@@ -24,17 +24,8 @@ public final class ExtrasFeatures {
         }
     }
 
-    public static final Entry[] ALL = {
-            new Entry("disableSwipeToCamera", R.string.ig_dialog_extras_no_swipe_camera, R.drawable.ic_camera),
-            new Entry("reelsAutoScroll", R.string.ig_dialog_extras_reels_auto_scroll, R.drawable.ic_movie),
-            new Entry("reelsLockScroll", R.string.ig_dialog_extras_reels_lock_scroll, R.drawable.ic_movie),
-            new Entry("unlimitedAccounts", R.string.ig_dialog_extras_unlimited_accounts, R.drawable.ic_settings_gear),
-            new Entry("airplaneMode", R.string.ig_dialog_extras_airplane_mode, R.drawable.ic_eye_off),
-            new Entry("highResolutionImages", R.string.ig_dialog_extras_high_res_images, R.drawable.ic_search),
-            new Entry("hideOnboardingPrompts", R.string.ig_dialog_extras_hide_onboarding, R.drawable.ic_block),
-            new Entry("fixNotificationRegistration", R.string.ig_dialog_extras_fix_notifications, R.drawable.ic_notification),
-            new Entry("hideStoriesTray", R.string.ig_dialog_extras_hide_stories_tray, R.drawable.ic_story_ring),
-    };
+    // Eclipse 2 Minimal (v7): every Extras feature was removed.
+    public static final Entry[] ALL = {};
 
     private ExtrasFeatures() {}
 

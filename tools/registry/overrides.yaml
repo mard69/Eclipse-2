@@ -13,25 +13,25 @@ infrastructure:
     reason: Bottom-sheet helper used by UIHookManager
     evidence: mods/ui/BottomSheetHookUtil.java
   - class: LifecycleHookUtil
-    reason: Lifecycle helper used by HideChatsHook, ReadReceiptChatHook, UIHookManager, UnsentThreadButtonHook
+    reason: Lifecycle helper used by UIHookManager
     evidence: mods/**/LifecycleHookUtil.java
-  - class: ViewHookUtil
-    reason: View helper; currently has no callers (dead code, kept; deletion needs owner OK)
-    evidence: rg ViewHookUtil finds only its own file
   - class: IgThemeColorSourceHooks
     reason: Colour-source hooks installed by IgThemeHook for the CustomTheme feature
     evidence: referenced only from IgThemeHook
 
 # Hook classes that belong to a feature but neither read its flag nor report its tracker id.
 extra_hooks:
-  HideSpecificChats:
-    - class: HideChatsHook
-      reason: Installs HiddenInboxFilter for account-scoped inbox filtering
-      evidence: Module.java skip("HideChatsHook"); HideChatsHook class comment
-
-# Features with no on/off flag (always available) and so no FeatureManager registration.
-always_on:
-  - id: ShareLinkDownload
-    name: Download from a shared link
-    hooks: [ShareLinkDownloadHook]
-    evidence: companion ShareDownloadActivity -> Module.java skip("ShareLinkDownloadHook")
+  ViewOnceAutoSave:
+    - class: GhostViewOnceHook
+      reason: Seen-reporter hook whose afterHook runs ViewOnceAutoSaveHook.onSeenReporter; auto-save has no hook of its own in the minimal build
+      evidence: Module.java skip("GhostViewOnceHook"); GhostViewOnceHook calls ViewOnceAutoSaveHook.onSeenReporter
+    - class: FeedVideoDownloadHook
+      reason: Downloader helpers (extractAllUrlsFromMedia, downloadAndSave) used by the view-once save paths; its own install is never called in the minimal build
+      evidence: referenced from VoiceMessageDownloadHook and ViewOnceAutoSaveHook
+  ViewOnceDownload:
+    - class: GhostPermanentViewHook
+      reason: Provides ORIGINAL_BY_KEY used by ViewOnceMediaResolver; its install is never called in the minimal build (permanentViewMode is never loaded)
+      evidence: referenced from ViewOnceMediaResolver
+    - class: ForceReelQualityHook
+      reason: Helper used by FeedVideoDownloadHook to read full-resolution media (heightOf/RAW); its own install is never called in the minimal build
+      evidence: referenced from FeedVideoDownloadHook

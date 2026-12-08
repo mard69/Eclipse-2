@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
-import io.github.somilkhan.instaeclipse2.mods.ads.ShareDomain;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 
 /**
@@ -137,9 +136,11 @@ public class SettingsBackupManager {
         String s = (String) v;
         switch (key) {
             case "startupTab":
-                return Arrays.asList(io.github.somilkhan.instaeclipse2.mods.ui.StartupTabHook.TABS).contains(s) ? s : null;
+                // Eclipse 2 Minimal (v7): startup-tab feature removed — old backups drop it.
+                return null;
             case "customShareDomain":
-                return ShareDomain.normalize(s);
+                // Eclipse 2 Minimal (v7): share-domain feature removed; keep the raw string.
+                return s;
             case "exactTimestampFormat":
                 return io.github.somilkhan.instaeclipse2.utils.text.TimestampFormat.isValid(s) ? s : null;
             default:

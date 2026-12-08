@@ -61,7 +61,7 @@ public class HomeFragment extends Fragment {
 
     private static final String PREFS_NAME = "instaeclipse_cache";
     private static final String PREF_PINNED = "homePinnedShortcuts";
-    private static final String DEFAULT_PINNED = "isGhostSeen,isGhostTyping,isGhostStory,isAdBlockEnabled";
+    private static final String DEFAULT_PINNED = "customThemeEnabled,hideNotesTray,enableViewOnceDownload,enableViewOnceAutoSave";
     private static final int MAX_PINNED = 8;
 
     /**
@@ -69,43 +69,10 @@ public class HomeFragment extends Fragment {
      * FeaturesFragment). Quick-toggle menu config (quickToggle*), Extreme Mode and derived flags
      * are deliberately excluded so the hero count reflects actual enabled features.
      */
+    // Eclipse 2 Minimal (v7): only the kept feature switches count here.
     private static final String[] FEATURE_KEYS = {
-            // Ghost mode
-            "isGhostSeen", "isGhostTyping", "isGhostStory", "isGhostLive", "allowScreenshots",
-            "isGhostScreenshot", "isGhostViewOnce", "permanentViewMode", "keepEphemeralMessages",
-            "keepUnsentMessages", "keepEditHistory", "jumpToFirstMessage", "translateMessages", "bulkUnsend", "chatExport",
-            // Ads & analytics
-            "isAdBlockEnabled", "isAnalyticsBlocked", "disableTrackingLinks", "openLinksExternally",
-            // Clean feed
-            "hideSuggestionsInFeed", "hideThreadsSuggestions", "hideLikedPosts", "hideCommunityNotes", "followingOnlyFeed",
-            "hidePlusUpsells", "expandCaptions",
-            // Distraction-free
-            "disableStories", "disableFeed", "disableReels", "disableReelsExceptDM", "disableExplore",
-            "disableComments", "hideNotesTray", "hideDmBlend", "hideThreadsButton", "readReceiptChats",
-            // Navigation bar
-            "hideTabHome", "hideTabReels", "hideTabCreate", "hideTabMessages", "hideTabActivity", "hideTabProfile",
-            // Misc
-            "disableStoryFlipping", "disableVideoAutoPlay", "spoofLastSeen", "disableRepost", "showFollowerToast",
-            "showFeatureToasts", "enableStoryMentions", "disableDiscoverPeople", "enableCopyComment",
-            "disableDoubleTapLike", "enableCaptionCopy", "enablePhotoZoom", "removeMetaAI",
-            "hideShareCreateGroup", "hideFeedShareButton", "hideFeedSaveButton", "hideFeedRepostButton", "hideFeedLikeCount", "disableHighlights", "hideHiddenRequests", "removeEmptyBottomSpace",
-            "hideStoryFollowButton", "hideReelsFollowButton", "loopStories", "disableDisappearingSwipe",
-            "hideChatCallButtons", "filterStoryTray", "customLikeAnimation", "customStoryRingSize", "resumeReels",
-            "externalDownloader", "markReadAfterReply",
-            "exactTimestamps", "likeUndo", "profileFollowsYouLabel", "fancyBioFont", "savedOnProfile",
-            "storyViewerSearch", "storyLinks", "storyInfo", "commentSearch", "followListExport", "followersHistory",
-            // Lock / hide chats
-            "lockDirectMessages", "lockWholeApp", "lockSavedCollections", "lockUseFingerprint",
-            "hideSpecificChats",
-            // Location / theme
-            "spoofLocation", "customThemeEnabled", "customFontEnabled", "customEmojiEnabled",
-            // Downloader
-            "enablePostDownload", "enableStoryDownload", "enableReelDownload", "enableProfileDownload",
-            "downloaderUsernameFolder", "downloaderAddTimestamp", "copyMediaLink", "offerAudioDownload",
-            "enableVoiceDownload", "enableDmMediaDownload", "enableViewOnceDownload", "enableViewOnceAutoSave", "offerCopyImage", "offerMediaInfo", "offerPlaybackSpeed",
-            "forceReelScrubber", "holdLeftSlowMotion", "maxUploadQuality", "saveInstants", "uploadInstants", "cacheStories",
-            // Developer
-            "isDevEnabled", "removeBuildExpiredPopup"
+            "hideNotesTray", "customThemeEnabled",
+            "enableViewOnceDownload", "enableViewOnceAutoSave"
     };
 
     /** Distraction keys FeaturesFragment locks while Extreme Mode is on. */
@@ -129,21 +96,12 @@ public class HomeFragment extends Fragment {
     }
 
     // Same icons / accent colours FeaturesFragment uses for these rows.
+    // Eclipse 2 Minimal (v7): only the kept features have home shortcuts.
     private static final List<Shortcut> CATALOG = Arrays.asList(
-            new Shortcut("isGhostSeen", R.string.ig_dialog_ghost_hide_dm_seen, R.drawable.ic_ui_eye_off, 0xFF5E5CE6),
-            new Shortcut("isGhostTyping", R.string.ig_dialog_ghost_hide_typing, R.drawable.ic_ui_chat, 0xFF5E5CE6),
-            new Shortcut("isGhostStory", R.string.ig_dialog_ghost_hide_story_views, R.drawable.ic_ui_story_ring, 0xFF5E5CE6),
-            new Shortcut("isGhostViewOnce", R.string.ig_dialog_ghost_hide_view_once, R.drawable.ic_ui_eye_off, 0xFF5E5CE6),
-            new Shortcut("isGhostScreenshot", R.string.ig_dialog_ghost_bypass_screenshot, R.drawable.ic_ui_camera, 0xFF5E5CE6),
-            new Shortcut("enablePostDownload", R.string.ig_dialog_downloader_posts, R.drawable.ic_ui_download, 0xFFFF9F0A),
-            new Shortcut("enableReelDownload", R.string.ig_dialog_downloader_reels, R.drawable.ic_ui_download, 0xFFFF9F0A),
-            new Shortcut("enableStoryDownload", R.string.ig_dialog_downloader_stories, R.drawable.ic_ui_download, 0xFFFF9F0A),
-            new Shortcut("isAdBlockEnabled", R.string.ig_dialog_ad_block_ads, R.drawable.ic_ui_shield, 0xFFFF453A),
             new Shortcut("customThemeEnabled", R.string.theme_enable, R.drawable.ic_ui_palette, 0xFFFF375F),
-            new Shortcut("disableReels", R.string.ig_dialog_distraction_disable_reels, R.drawable.ic_ui_movie, 0xFF30D158),
-            new Shortcut("disableStories", R.string.ig_dialog_distraction_disable_stories, R.drawable.ic_ui_story_ring, 0xFF30D158),
-            new Shortcut("disableExplore", R.string.ig_dialog_distraction_disable_explore, R.drawable.ic_ui_search, 0xFF30D158),
-            new Shortcut("maxUploadQuality", R.string.ig_dialog_max_upload_quality, R.drawable.ic_ui_upload, 0xFFFF9F0A)
+            new Shortcut("enableViewOnceDownload", R.string.ig_dialog_downloader_view_once, R.drawable.ic_ui_download, 0xFFFF9F0A),
+            new Shortcut("enableViewOnceAutoSave", R.string.ig_dialog_downloader_view_once_auto, R.drawable.ic_ui_download, 0xFFFF9F0A),
+            new Shortcut("hideNotesTray", R.string.ig_dialog_distraction_hide_notes_tray, R.drawable.ic_ui_block, 0xFF5E5CE6)
     );
 
     private SharedPreferences localCache;

@@ -170,8 +170,21 @@ public class ViewOnceAutoSaveHook {
                 }
                 return;
             }
-            Object media = findViewOnceMedia(msg);
-            if (media == null) media = findMedia(msg);
+            Object media = downloadableViewOnceMedia(msg);
+            if (media == null) {
+                // v7 (ChatGPT fix #4): the resolved message is NOT a view-once
+                // message — the seen reporter carries no message object, so the
+                // lookup cache can hand us an unrelated (normal) message. Saving
+                // its media would save the wrong photo. On the last attempt the
+                // frame fallback still runs (it photographs what's actually on
+                // screen, so it is correct by construction); earlier attempts
+                // just retry and wait for the real message to resolve.
+                ModuleLog.line(TAG + "resolved message is not a view-once, skipping media download");
+                if (attempt < ATTEMPT_DELAYS.length - 1) return;
+                boolean frameSaved = captureFrame("viewonce", null, false, true);
+                if (frameSaved) ModuleLog.line(TAG + "saved frame without a view-once message");
+                return;
+            }
             String user = media != null ? FeedVideoDownloadHook.extractUsernameFromMediaObject(media) : null;
             if (user == null || user.isEmpty()) user = "viewonce";
             String key = media != null ? dedupeKey(media, null) : null;
@@ -231,6 +244,20 @@ public class ViewOnceAutoSaveHook {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    /**
+     * v7 (ChatGPT fix #4): the media of a resolved message ONLY when the message
+     * is actually a view-once message. {@link #findMedia} grabs ANY Media, so
+     * without this gate a wrong cached message would save a normal photo.
+     * Package-private for tests.
+     */
+    static Object downloadableViewOnceMedia(Object msg) {
+        if (msg == null) return null;
+        Object media = findViewOnceMedia(msg);
+        if (media != null) return media;
+        if (!ViewOnceMediaResolver.isVisualMessage(msg, GhostPermanentViewHook.ORIGINAL_BY_KEY)) return null;
+        return findMedia(msg);
     }
 
     /** Any Media in the object graph (the InstaEclipse permanent-view path). */
@@ -321,7 +348,11 @@ public class ViewOnceAutoSaveHook {
      */
     private static boolean captureFrame(String user, Object media, boolean isVideo, boolean requireImageView) {
         Activity act = UIHookManager.getCurrentActivity();
-        if (act == null) return false;
+        // v7 (ChatGPT fix #4): a missing foreground activity used to fail silently.
+        if (act == null) {
+            ModuleLog.line(TAG + "frame capture: no foreground activity, skipping");
+            return false;
+        }
         final boolean[] result = {false};
         final Bitmap[] holder = {null};
         // View.draw must run on the main thread.
