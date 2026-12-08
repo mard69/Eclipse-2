@@ -9,31 +9,18 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.Toast;
 
-import org.luckypray.dexkit.DexKitBridge;
-import org.luckypray.dexkit.query.FindMethod;
-import org.luckypray.dexkit.query.matchers.MethodMatcher;
-import org.luckypray.dexkit.result.MethodData;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import io.github.somilkhan.instaeclipse2.R;
-import io.github.somilkhan.instaeclipse2.compat.XC_MethodHook;
-import io.github.somilkhan.instaeclipse2.compat.XposedBridge;
 import io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook;
 import io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager;
-import io.github.somilkhan.instaeclipse2.utils.core.DexKitCache;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags;
 import io.github.somilkhan.instaeclipse2.utils.feature.FeatureStatusTracker;
 import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
@@ -59,17 +46,17 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  *
  * What happens on open, in order:
  * <ol>
- *   <li>The opened message is resolved from the reporter arguments, the long-press
- *       lookup cache, or the ViewModel capture — the same sources v4's tap-time
- *       resolution uses. At open time (unlike long-press time) Instagram has already
- *       fetched the media, so its Media object and CDN URLs are normally present.</li>
- *   <li>The full-quality media is downloaded (Media URLs first, raw CDN URLs
- *       from the message graph second — the same order v4's tap-time download
- *       uses), through {@link FeedVideoDownloadHook#downloadAndSave}.</li>
+ *   <li>The opened message is resolved from the reporter arguments ONLY when an
+ *       argument itself verifies as a view-once message (v9 strict gate). The
+ *       reporter carries no message object, so the old lookup-cache fallback
+ *       could hand back a reel or a normal DM video seen nearby — that is the
+ *       random-video bug, and the cache is no longer consulted at all.</li>
+ *   <li>The full-quality media is downloaded (Media URLs first — from the
+ *       verified Media object only), through {@link FeedVideoDownloadHook#downloadAndSave}.</li>
  *   <li>Only if no media URL can be found after retries does the hook fall back
- *       to an in-app capture: the largest on-screen {@code ImageView} (or, failing
- *       that, the foreground Activity's decor view) is drawn to a Bitmap with
- *       {@code View.draw(Canvas)} and saved as a JPEG. This is <b>not</b> a system
+ *       to an in-app capture — and only for a verified view-once PHOTO, only
+ *       when a large image is actually on screen. Never for a video, never
+ *       for an unverified message, never a picture of the feed/thread list.
  *       screenshot: it never calls the screenshot APIs, never writes to the
  *       Screenshots folder, and never triggers the OS screenshot broadcast that
  *       Instagram's screenshot detection listens for — it is the same in-process
@@ -97,8 +84,6 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 public class ViewOnceAutoSaveHook {
 
     private static final String TAG = "(IE|ViewOnceAuto) ";
-    private static final String MEDIA_CLASS = "com.instagram.feed.media.Media";
-
     /** Delays (ms) after the seen report at which a capture is attempted. */
     private static final int[] ATTEMPT_DELAYS = {600, 1800, 4000};
     /** A media id / URL is not saved twice within this window. */
@@ -164,89 +149,108 @@ public class ViewOnceAutoSaveHook {
         }
     }
 
-    /** One capture attempt: media download first, in-app frame capture second. */
+    /** One capture attempt: media download first, in-app frame capture second.
+     *  v9 STRICT gate: nothing is saved unless the resolved message is PROVEN to be a
+     *  view-once DM message (see {@link #downloadableViewOnceMedia}). A message that
+     *  cannot be tied to the current reporter invocation is skipped on EVERY attempt —
+     *  never a cached message, never a frame of whatever is on screen. That is the
+     *  feed-reel bug: the old code fell back to a 15-second lookup cache and, on the
+     *  last attempt, to a frame capture, so a reel / normal DM video seen around the
+     *  same time was downloaded into the Eclipse 2 folder as if it were a view-once. */
     private static void attemptCapture(Object[] seenArgs, int attempt) {
         try {
             Object msg = resolveMessage(seenArgs);
             if (msg == null) {
-                // v6: in v5 this returned on EVERY attempt, so the frame-capture
-                // fallback — the user's actual idea — could never run on the exact
-                // path that fails (message resolution uses the same lookup cache
-                // v1–v4 proved does not fire for visual messages, and the seen
-                // reporter carries no message object). On the last attempt, try
-                // the frame anyway: it needs only the on-screen view, not a message.
-                ModuleLog.line(TAG + "attempt " + attempt + ": no message yet");
-                if (attempt >= ATTEMPT_DELAYS.length - 1) {
-                    boolean frameSaved = captureFrame("viewonce", null, false, true);
-                    if (frameSaved) ModuleLog.line(TAG + "saved frame without a resolved message");
-                }
+                // v9: no verified view-once message for THIS reporter invocation.
+                // Do not guess from a cache and do not photograph the screen — a
+                // reel or feed post open at the same time is not a view-once.
+                logSkipped("no verified view-once message");
                 return;
             }
             Object media = downloadableViewOnceMedia(msg);
             if (media == null) {
-                // v7 (ChatGPT fix #4): the resolved message is NOT a view-once
-                // message — the seen reporter carries no message object, so the
-                // lookup cache can hand us an unrelated (normal) message. Saving
-                // its media would save the wrong photo. On the last attempt the
-                // frame fallback still runs (it photographs what's actually on
-                // screen, so it is correct by construction); earlier attempts
-                // just retry and wait for the real message to resolve.
-                ModuleLog.line(TAG + "resolved message is not a view-once, skipping media download");
-                if (attempt < ATTEMPT_DELAYS.length - 1) return;
-                boolean frameSaved = captureFrame("viewonce", null, false, true);
-                if (frameSaved) ModuleLog.line(TAG + "saved frame without a view-once message");
+                // v9: the resolved message is NOT a verified view-once message
+                // (normal DM photo/video, feed post, reel, story). Skip — and
+                // never frame-capture it: the frame would be that other content.
+                logSkipped("resolved message is not a verified view-once");
                 return;
             }
+            logDiag("attempt " + attempt + ": message verified, media verified");
             String user = media != null ? FeedVideoDownloadHook.extractUsernameFromMediaObject(media) : null;
             if (user == null || user.isEmpty()) user = "viewonce";
             String key = media != null ? dedupeKey(media, null) : null;
             if (key != null && isSaved(key)) {
                 ModuleLog.line(TAG + "already auto-saved, skipping");
+                logDiag("attempt " + attempt + ": already saved, skipping");
                 return;
             }
-            // 1) Full-quality media download (photo or video).
+            // 1) Full-quality media download (photo or video) — URLs from the
+            // verified media object ONLY. v9: no collectCdnUrls(msg) fallback —
+            // that scans the whole message graph, and for a thread-level message
+            // it can hand back a reel's video URL instead of this photo's.
             List<String> urls = media != null
                     ? FeedVideoDownloadHook.extractAllUrlsFromMedia(
                             io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication(), media)
                     : new ArrayList<>();
-            if (urls == null || urls.isEmpty()) urls = FeedVideoDownloadHook.collectCdnUrls(msg);
             if (urls != null && !urls.isEmpty()) {
+                logDiag("attempt " + attempt + ": verified media urls=" + urls.size());
                 boolean started = downloadBestUrl(urls, user, media, key);
-                if (started) return; // outcome is logged async; key is marked only on success
+                if (started) {
+                    logDiag("attempt " + attempt + ": download started");
+                    return; // outcome is logged async; key is marked in-flight at start
+                }
                 ModuleLog.line(TAG + "media download failed to start, falling back to frame capture");
+                logDiag("attempt " + attempt + ": download failed to start");
             } else {
                 ModuleLog.line(TAG + "attempt " + attempt + ": no media URL yet");
+                logDiag("attempt " + attempt + ": verified media, no URLs yet");
             }
             if (attempt < ATTEMPT_DELAYS.length - 1) return; // media may still arrive; retry later
-            // 2) Last resort: in-app frame capture (still photo only — see class doc).
-            boolean isVideo = media != null && isVideoMedia(urls, msg);
+            // 2) Last resort: in-app frame capture — verified view-once PHOTO only.
+            // v9: never frame-capture a video (decide() returns NONE for video),
+            // and require a large image on screen so a closed viewer can never
+            // save a picture of the thread/feed list as if it were the photo.
+            boolean isVideo = media != null && isVideoMedia(urls);
             CaptureDecision decision = decide(isVideo, false, true);
             if (decision != CaptureDecision.FRAME) {
                 ModuleLog.line(TAG + "no view-once media found at open time");
+                logDiag("attempt " + attempt + ": no frame capture (video=" + isVideo + ")");
                 return;
             }
-            boolean frameSaved = captureFrame(user, media, isVideo, false);
+            boolean frameSaved = captureFrame(user, media, isVideo, true);
+            logDiag("attempt " + attempt + ": frame capture saved=" + frameSaved);
             if (frameSaved && key != null) markSaved(key);
         } catch (Throwable t) {
             ModuleLog.line(TAG + "attempt " + attempt + " failed: " + t);
         }
     }
 
-    /** The opened message: reporter args first, then v4's tap-time sources. */
+    /**
+     * The opened message: ONLY an argument of the seen reporter that itself
+     * verifies as a view-once message (its media is tied to an ephemeral
+     * view_mode, or to an id the permanent-view hook recorded as originally
+     * ephemeral). v9: the reporter carries no message object, so the old code
+     * accepted ANY argument with a Media in its graph and then fell back to a
+     * 15-second lookup cache — both hand back whatever media was seen most
+     * recently (a reel, a normal DM video), which is exactly the random-video
+     * bug. No cache, no "any Media" fallback: unverifiable means skip.
+     */
     private static Object resolveMessage(Object[] seenArgs) {
         if (seenArgs != null) {
             for (Object a : seenArgs) {
                 if (a == null) continue;
+                boolean verified = false;
                 try {
-                    if (ViewOnceMediaResolver.isVisualMessage(a, GhostPermanentViewHook.ORIGINAL_BY_KEY)) return a;
+                    verified = ViewOnceMediaResolver.findViewOnceMedia(a, GhostPermanentViewHook.ORIGINAL_BY_KEY) != null;
                 } catch (Throwable ignored) {}
-                Object media = findMedia(a);
-                if (media != null) return a;
+                // v9 item-2 diagnostic: proves on-device whether the reporter
+                // args carry the raven at all. Class simple names only.
+                logDiag("resolve arg=" + a.getClass().getSimpleName() + " verified=" + verified);
+                if (verified) return a;
             }
         }
-        Object msg = VoiceMessageDownloadHook.resolveViewOnceMessage(null);
-        if (msg != null) return msg;
-        return VoiceMessageDownloadHook.lastLookedUpMessage();
+        logDiag("resolve: no reporter arg verified as a view-once");
+        return null;
     }
 
     /** The message's Media when it is a raven message, else null. */
@@ -259,60 +263,53 @@ public class ViewOnceAutoSaveHook {
     }
 
     /**
-     * v7 (ChatGPT fix #4): the media of a resolved message ONLY when the message
-     * is actually a view-once message. {@link #findMedia} grabs ANY Media, so
-     * without this gate a wrong cached message would save a normal photo.
+     * v9 STRICT gate: the media of a resolved message ONLY when the message
+     * is PROVEN to be a view-once message — its Media is tied to an ephemeral
+     * view_mode on the same raven wrapper, or to an id the permanent-view hook
+     * recorded as originally ephemeral. No fallback to "any Media in the graph":
+     * the old isVisualMessage → findMedia() path accepted any VisualMessage
+     * model (every normal DM photo/video is one) and any feed reel, and saved
+     * it as if it were a view-once. A feed reel, story, normal DM photo/video
+     * or stale cached message returns null here, always.
      * Package-private for tests.
      */
     static Object downloadableViewOnceMedia(Object msg) {
         if (msg == null) return null;
-        Object media = findViewOnceMedia(msg);
-        if (media != null) return media;
-        if (!ViewOnceMediaResolver.isVisualMessage(msg, GhostPermanentViewHook.ORIGINAL_BY_KEY)) return null;
-        return findMedia(msg);
+        return findViewOnceMedia(msg);
     }
 
-    /** Any Media in the object graph (the InstaEclipse permanent-view path). */
-    static Object findMedia(Object root) {
-        if (root == null) return null;
-        Set<Object> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        ArrayDeque<Object[]> q = new ArrayDeque<>();
-        q.add(new Object[]{root, 0});
-        while (!q.isEmpty() && seen.size() < 300) {
-            Object[] e = q.poll();
-            Object o = e[0];
-            int d = (int) e[1];
-            if (o == null || !seen.add(o)) continue;
-            if (o.getClass().getName().equals(MEDIA_CLASS)) return o;
-            if (d >= 3) continue;
-            String n = o.getClass().getName();
-            if (!n.startsWith("X.") && !n.startsWith("com.instagram.")) continue;
-            for (Class<?> k = o.getClass(); k != null && k != Object.class; k = k.getSuperclass()) {
-                for (Field f : k.getDeclaredFields()) {
-                    if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()
-                            || f.getType() == String.class) continue;
-                    try {
-                        f.setAccessible(true);
-                        q.add(new Object[]{f.get(o), d + 1});
-                    } catch (Throwable ignored) {}
-                }
-            }
-        }
-        return null;
+    /** Skip log, visible both in the module log and in adb logcat (the log
+     *  mirror is empty on LSPatch-signed Instagram). No contents/URLs/ids. */
+    private static void logSkipped(String reason) {
+        ModuleLog.line(TAG + "skipped: " + reason);
+        logDiag("skipped: " + reason);
     }
 
-    /** True when the media looks like a video (URL says so, or it has video versions). */
-    private static boolean isVideoMedia(List<String> urls, Object msg) {
+    /** v9 item-2 diagnostic: every step of a capture attempt is mirrored to
+     *  adb logcat as android.util.Log.i, because the in-app Logs tab is empty
+     *  on LSPatch-signed Instagram. The log lines below are the whole proof
+     *  chain on-device: reporter fired -> message verified? -> media verified?
+     *  -> URLs found? -> download started / saved? Arg class names and counts
+     *  only — never contents, URLs, tokens or ids. */
+    private static void logDiag(String msg) {
+        try {
+            android.util.Log.i("Eclipse2", "ViewOnceAuto " + msg);
+        } catch (Throwable ignored) {}
+    }
+
+    /** True when the media looks like a video — judged ONLY from the verified
+     *  media's own URLs. v9: never from a whole-graph CDN scan, which could
+     *  pick up a reel's video URL next to this photo. */
+    private static boolean isVideoMedia(List<String> urls) {
         if (urls != null) for (String u : urls) if (FeedVideoDownloadHook.isVideoUrl(u)) return true;
-        List<String> raw = FeedVideoDownloadHook.collectCdnUrls(msg);
-        for (String u : raw) if (FeedVideoDownloadHook.isVideoUrl(u)) return true;
         return false;
     }
 
     /** Downloads the best URL (video preferred, else first) via the module downloader.
-     *  Returns true when the download was started; the dedupe key is marked saved only
-     *  when the download actually succeeds, and cleared again on failure, so a failed
-     *  download can be retried by the next attempt instead of being deduped away. */
+     *  Returns true when the download was started; the dedupe key is marked in-flight
+     *  at start (v9: the three attempts are scheduled up front, so without this the
+     *  same file could be downloaded three times) and cleared again on failure, so a
+     *  failed download can be retried by the next attempt instead of being deduped away. */
     private static boolean downloadBestUrl(List<String> urls, String user, Object media, String key) {
         Context ctx = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
         if (ctx == null) ctx = UIHookManager.getCurrentActivity();
@@ -329,6 +326,12 @@ public class ViewOnceAutoSaveHook {
         final String fKey = key != null ? key : dedupeKey(media, urls);
         // Quiet by design (v5): no "Downloading..." toast — the only feedback
         // is the single short "saved" toast on success, nothing on failure.
+        // v9: mark the key in-flight NOW. The three capture attempts are all
+        // scheduled up front, and the key used to be marked only on async
+        // success — so attempts 2 and 3 could each start a second download of
+        // the same file. The failure path below clears the key again, so a
+        // failed download can still be retried.
+        if (fKey != null) markSaved(fKey);
         final boolean[] done = {false};
         FeedVideoDownloadHook.executor.submit(() -> {
             try {
@@ -341,9 +344,11 @@ public class ViewOnceAutoSaveHook {
                             I18n.t(fCtx, saved), Toast.LENGTH_SHORT).show());
                 }
                 ModuleLog.line(TAG + "saved full media (" + (isVideo ? "video" : "photo") + ")");
+                logDiag("download saved (" + (isVideo ? "video" : "photo") + ")");
             } catch (Throwable t) {
                 if (fKey != null) SAVED_KEYS.remove(fKey);
                 ModuleLog.line(TAG + "media download failed: " + t);
+                logDiag("download failed");
                 FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(fCtx,
                         I18n.t(fCtx, R.string.ig_toast_download_failed, String.valueOf(t.getMessage())), Toast.LENGTH_SHORT).show());
             }
@@ -486,11 +491,15 @@ public class ViewOnceAutoSaveHook {
         return screenArea > 0 && area * 4 >= screenArea;
     }
 
-    /** What a capture attempt should do. Pure logic, tested. */
+    /** What a capture attempt should do. Pure logic, tested.
+     *  v9: a video with no URL gets NONE — never frame-capture a video. A
+     *  still frame is not the video, and capturing one is how unrelated
+     *  on-screen content used to get saved as if it were the view-once. */
     enum CaptureDecision { DOWNLOAD, FRAME, NONE }
 
     static CaptureDecision decide(boolean isVideo, boolean hasUrl, boolean hasBitmapCandidate) {
         if (hasUrl) return CaptureDecision.DOWNLOAD;
+        if (isVideo) return CaptureDecision.NONE; // never frame-capture a video
         if (hasBitmapCandidate) return CaptureDecision.FRAME; // still photo only — see class doc
         return CaptureDecision.NONE;
     }

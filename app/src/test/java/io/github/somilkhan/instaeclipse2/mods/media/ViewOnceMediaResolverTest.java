@@ -161,9 +161,95 @@ public class ViewOnceMediaResolverTest {
     }
 
     @Test
-    public void isVisualMessageByClassName() {
-        // Model class itself is a visual message even with view_mode already "permanent".
-        assertTrue(ViewOnceMediaResolver.isVisualMessage(new DirectVisualMessage(), Map.of()));
+    public void visualMessageClassNameAloneIsNotViewOnce() {
+        // v9: the old scan counted any class named *VisualMessage* as a view-once,
+        // even with view_mode "permanent" — every normal DM photo/video is a
+        // VisualMessage model, so normal videos verified as view-once and were
+        // saved. Class name alone now proves nothing.
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(new DirectVisualMessage(), Map.of()));
+        assertNull(ViewOnceMediaResolver.findViewOnceMedia(new DirectVisualMessage(), Map.of()));
+    }
+
+    /** Stand-in for a feed reel video: a Media with no ephemeral view_mode. */
+    @SuppressWarnings("unused")
+    static class FeedReelVideo {
+        Media media = new Media();
+        String view_mode = "permanent";
+    }
+
+    /** Stand-in for a normal DM video (not a raven). */
+    @SuppressWarnings("unused")
+    static class NormalDmVideo {
+        Media media = new Media();
+        String view_mode = "permanent";
+    }
+
+    @Test
+    public void feedReelVideoIsNotViewOnce() {
+        // v9 (user-confirmed): feed reels were downloaded into the Eclipse 2
+        // folder. A reel carries no ephemeral view_mode and no recorded-original
+        // key, so it must never verify — even though it has a Media with URLs.
+        assertNull(ViewOnceMediaResolver.findViewOnceMedia(new FeedReelVideo(), Map.of()));
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(new FeedReelVideo(), Map.of()));
+    }
+
+    @Test
+    public void normalDmVideoIsNotViewOnce() {
+        assertNull(ViewOnceMediaResolver.findViewOnceMedia(new NormalDmVideo(), Map.of()));
+        assertFalse(ViewOnceMediaResolver.isVisualMessage(new NormalDmVideo(), Map.of()));
+    }
+
+    /** Thread object holding a raven photo AND a reel video. */
+    @SuppressWarnings("unused")
+    static class ThreadWithRavenAndReel {
+        RavenMessage raven;
+        FeedReelVideo reel;
+
+        ThreadWithRavenAndReel(RavenMessage raven, FeedReelVideo reel) {
+            this.raven = raven;
+            this.reel = reel;
+        }
+    }
+
+    /** Same thread, reel declared (and scanned) first. */
+    @SuppressWarnings("unused")
+    static class ReelFirstThread {
+        FeedReelVideo reel;
+        RavenMessage raven;
+
+        ReelFirstThread(FeedReelVideo reel, RavenMessage raven) {
+            this.reel = reel;
+            this.raven = raven;
+        }
+    }
+
+    @Test
+    public void threadWithRavenAndReelReturnsRavenMediaOnly() {
+        // The old scan returned the FIRST Media in the graph plus a graph-wide
+        // "ephemeral anywhere" flag, so whichever video was met first was saved.
+        // The strict scan only returns Media tied to the ephemeral marker.
+        RavenMessage raven = new RavenMessage("once");
+        FeedReelVideo reel = new FeedReelVideo();
+        assertSame(raven.media, ViewOnceMediaResolver.findViewOnceMedia(
+                new ThreadWithRavenAndReel(raven, reel), Map.of()));
+    }
+
+    @Test
+    public void reelFirstInThreadStillReturnsRavenMediaOnly() {
+        // Even when the reel is scanned first, its Media must be skipped (not
+        // verified) and the scan must continue to the raven's Media.
+        RavenMessage raven = new RavenMessage("once");
+        FeedReelVideo reel = new FeedReelVideo();
+        assertSame(raven.media, ViewOnceMediaResolver.findViewOnceMedia(
+                new ReelFirstThread(reel, raven), Map.of()));
+    }
+
+    @Test
+    public void threadWithOnlyAReelReturnsNull() {
+        // A thread whose only media is a reel: nothing to save.
+        FeedReelVideo reel = new FeedReelVideo();
+        assertNull(ViewOnceMediaResolver.findViewOnceMedia(
+                new ThreadWithRavenAndReel(new RavenMessage("permanent"), reel), Map.of()));
     }
 
     @Test

@@ -37,8 +37,10 @@ public class ViewOnceAutoSaveHookTest {
 
     @Test
     public void decideFallsBackToFrameWithoutUrl() {
-        // A video with no URL still only gets a still frame — never pretend it is a video.
-        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.FRAME,
+        // A photo with no URL gets a still frame; a video with no URL gets
+        // NOTHING (v9) — a still frame is not the video, and capturing one is
+        // how unrelated on-screen content used to get saved as a view-once.
+        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.NONE,
                 ViewOnceAutoSaveHook.decide(true, false, true));
         assertEquals(ViewOnceAutoSaveHook.CaptureDecision.FRAME,
                 ViewOnceAutoSaveHook.decide(false, false, true));
@@ -117,6 +119,42 @@ public class ViewOnceAutoSaveHookTest {
         assertSame(raven.media, ViewOnceAutoSaveHook.downloadableViewOnceMedia(raven));
         FakeRavenMessage replayable = new FakeRavenMessage("replayable");
         assertSame(replayable.media, ViewOnceAutoSaveHook.downloadableViewOnceMedia(replayable));
+    }
+
+    /** Stand-in for a feed reel video event: Media, no ephemeral view_mode. */
+    @SuppressWarnings("unused")
+    static class FakeFeedReel {
+        Media media = new Media();
+        String view_mode = "permanent";
+    }
+
+    /** Stand-in for a normal DM video (not a raven). */
+    @SuppressWarnings("unused")
+    static class FakeNormalDmVideo {
+        Media media = new Media();
+        String view_mode = "permanent";
+    }
+
+    @Test
+    public void downloadableViewOnceMediaRejectsFeedReel() {
+        // v9 (user-confirmed): the seen reporter fires on feed/reel seen events
+        // too, and the old gate saved the reel video. A reel must save nothing.
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(new FakeFeedReel()));
+    }
+
+    @Test
+    public void downloadableViewOnceMediaRejectsNormalDmVideo() {
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(new FakeNormalDmVideo()));
+    }
+
+    @Test
+    public void downloadableViewOnceMediaRejectsStaleCachedMessage() {
+        // v9: the old auto-save fell back to a 15-second lookup cache, so a
+        // normal DM video looked up moments earlier could be saved as the
+        // "view-once". The cache is no longer consulted: a stale normal message
+        // passed in as the resolved message still returns null here.
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(new FakeNormalDmVideo()));
+        assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(new FakeRavenMessage("permanent")));
     }
 
     @Test

@@ -719,15 +719,17 @@ public class VoiceMessageDownloadHook {
 
     /**
      * Saves a view-once / view-twice DM photo or video. Returns true when a download was
-     * started. The URL is resolved here, at tap time — never at menu time. Order:
-     * (a) the Media the resolver recognises as ephemeral; (b) any Media in the message
-     * graph — this is the InstaEclipse path: with "Unlock View-Once/Twice" on, view_mode
-     * was already rewritten to "permanent", so the resolver no longer sees an ephemeral
-     * message, yet the Media (with its URLs) is still there and the normal DM-media
-     * downloader can save it. Callers only reach here for a visual menu (the row is only
-     * added on one) or after the dispatcher's own isVisualMessage check, so a normal DM
-     * photo never takes this path; (c) the CDN URLs carried raw in the message graph
-     * (unopened photo with no Media built yet).
+     * started. The URL is resolved here, at tap time — never at menu time.
+     * v9 STRICT gate: only the Media the resolver PROVES is ephemeral (view_mode
+     * once/replayable tied to that Media, or an id the permanent-view hook recorded
+     * as originally ephemeral) is saved. The old (b) "any Media in the message
+     * graph" and (c) "raw CDN URLs from the graph" fallbacks are deleted: with
+     * "Unlock View-Once/Twice" on, the resolver still verifies via ORIGINAL_BY_KEY,
+     * so no fallback is needed — and both fallbacks are how a normal DM video or a
+     * feed reel in the same graph got downloaded as if it were a view-once. If no
+     * verified media is found, a short "No view-once media found" toast is shown
+     * and NOTHING is saved. Every step is also logged to adb logcat (Log.i) so a
+     * tap that saves nothing on-device can be told apart from a tap that never ran.
      */
     private static boolean downloadViewOnce(Context ctx, Object msg) {
         if (System.currentTimeMillis() - lastViewOnceDownloadAt < 1500) return false; // both tap paths fired
@@ -735,10 +737,23 @@ public class VoiceMessageDownloadHook {
         // v4: the row is shown even when no message was captured at menu time, so
         // resolve it here from the ViewModel capture or the lookup cache.
         msg = resolveViewOnceMessage(msg);
-        if (msg == null) ModuleLog.line(TAG + "view-once: tap with no message (ViewModel + lookup empty)");
-        Object media = msg != null ? ViewOnceMediaResolver.findViewOnceMedia(msg,
-                io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY) : null;
-        if (media == null && msg != null) media = mediaOf(msg);
+        if (msg == null) {
+            ModuleLog.line(TAG + "view-once: tap with no message (ViewModel + lookup empty)");
+            try { android.util.Log.i("Eclipse2", "VoiceDL tap: no message resolved"); } catch (Throwable ignored) {}
+            toastViewOnceNone(ctx);
+            return false;
+        }
+        Object media = ViewOnceMediaResolver.findViewOnceMedia(msg,
+                io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY);
+        if (media == null) {
+            // v9: not a verified view-once message (normal DM video, reel, story,
+            // or an unresolvable message). Save nothing — never fall back to any
+            // Media or any CDN URL in the graph.
+            ModuleLog.line(TAG + "view-once: tap on non-verified message, saving nothing");
+            try { android.util.Log.i("Eclipse2", "VoiceDL tap: message not a verified view-once, skipped"); } catch (Throwable ignored) {}
+            toastViewOnceNone(ctx);
+            return false;
+        }
         // v5: auto-save-on-open may already have saved this exact media — do not
         // download it a second time when the user later taps the long-press row.
         if (media != null && ViewOnceAutoSaveHook.isAlreadySaved(media)) {
@@ -751,67 +766,30 @@ public class VoiceMessageDownloadHook {
             }
             return true;
         }
-        if (media != null) {
-            List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
-            if (!urls.isEmpty()) {
-                ModuleLog.line(TAG + "view-once: saving " + media.getClass().getName());
-                if (ctx == null) ctx = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-                if (ctx == null) return false;
-                downloadDmMedia(ctx, media);
-                return true;
-            }
-            ModuleLog.line(TAG + "view-once: media has no URLs, falling back to raw message scan");
-        }
-        List<String> raw = msg != null ? FeedVideoDownloadHook.collectCdnUrls(msg) : java.util.Collections.emptyList();
-        if (raw.isEmpty()) {
-            Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-            if (c != null) {
-                final Context host = c;
-                FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
-                        I18n.t(host, R.string.ig_view_once_save_none), android.widget.Toast.LENGTH_SHORT).show());
-            }
-            ModuleLog.line(TAG + "view-once: no media found at tap time");
+        List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
+        if (urls.isEmpty()) {
+            ModuleLog.line(TAG + "view-once: verified media has no URLs");
+            try { android.util.Log.i("Eclipse2", "VoiceDL tap: verified media, no URLs"); } catch (Throwable ignored) {}
+            toastViewOnceNone(ctx);
             return false;
         }
+        ModuleLog.line(TAG + "view-once: saving " + media.getClass().getName());
+        try { android.util.Log.i("Eclipse2", "VoiceDL tap: saving verified view-once, urls=" + urls.size()); } catch (Throwable ignored) {}
         if (ctx == null) ctx = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
         if (ctx == null) return false;
-        downloadRawViewOnce(ctx, msg, raw);
+        downloadDmMedia(ctx, media);
         return true;
     }
 
-    /** Saves the best CDN URL from a raw message-graph scan (video preferred, else largest image). */
-    private static void downloadRawViewOnce(Context ctx, Object msg, List<String> raw) {
-        String video = null, bestImage = null;
-        long bestArea = -1;
-        for (String u : raw) {
-            if (FeedVideoDownloadHook.isVideoUrl(u)) { video = u; break; }
-            long a = urlArea(u);
-            if (a > bestArea) { bestArea = a; bestImage = u; }
-        }
-        String url = video != null ? video : bestImage;
-        boolean isVideo = video != null;
-        String user = voiceUsername(msg);
-        if (user == null || user.isEmpty()) user = voiceUsername(null);
-        String id = String.valueOf(System.currentTimeMillis());
-        ModuleLog.line(TAG + "view-once: saving raw URL (" + (isVideo ? "video" : "photo") + ")");
-        final Context fCtx = ctx;
-        final String fUrl = url, fUser = user, fId = id;
-        final boolean fVideo = isVideo;
-        io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(ctx, I18n.t(ctx, R.string.ig_toast_downloading), android.widget.Toast.LENGTH_SHORT).show();
-        FeedVideoDownloadHook.executor.submit(() -> {
-            try {
-                boolean delegated = FeedVideoDownloadHook.downloadAndSave(fCtx, fUrl,
-                        FeedVideoDownloadHook.buildFilename(fUser, "dm", fId, fVideo), fVideo, fUser);
-                int saved = fVideo ? R.string.ig_toast_video_saved : R.string.ig_toast_photo_saved;
-                if (!delegated) FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(fCtx,
-                        I18n.t(fCtx, saved), android.widget.Toast.LENGTH_SHORT).show());
-            } catch (Throwable t) {
-                ModuleLog.line(TAG + "view-once raw download failed: " + t);
-                FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(fCtx,
-                        I18n.t(fCtx, R.string.ig_toast_download_failed, String.valueOf(t.getMessage())), android.widget.Toast.LENGTH_SHORT).show());
-            }
-        });
+    /** Short "No view-once media found" toast for a tap that saves nothing. */
+    private static void toastViewOnceNone(Context ctx) {
+        Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
+        if (c == null) return;
+        final Context host = c;
+        FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
+                I18n.t(host, R.string.ig_view_once_save_none), android.widget.Toast.LENGTH_SHORT).show());
     }
+
 
     private static final java.util.regex.Pattern URL_SIZE = java.util.regex.Pattern.compile("[-.]w(\\d{2,5})h(\\d{2,5})");
 
