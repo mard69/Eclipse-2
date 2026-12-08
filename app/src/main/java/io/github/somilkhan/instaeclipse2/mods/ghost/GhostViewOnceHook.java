@@ -106,7 +106,8 @@ public class GhostViewOnceHook {
                     StringBuilder sb = new StringBuilder();
                     if (param.args != null) for (Object a : param.args) sb.append(a == null ? "null" : a.getClass().getSimpleName()).append(',');
                     android.util.Log.i("Eclipse2", "Ghost afterHook reached ghost=" + FeatureFlags.isGhostViewOnce
-                            + " autoSave=" + FeatureFlags.enableViewOnceAutoSave + " args=[" + sb + "]");
+                            + " autoSave=" + FeatureFlags.enableViewOnceAutoSave
+                            + " permanent=" + FeatureFlags.permanentViewMode + " args=[" + sb + "]");
                 } catch (Throwable ignored) {}
                 // v6: auto-save on open is triggered HERE, in this same callback — not
                 // from a second hook on the same method. A single callback's afterHook

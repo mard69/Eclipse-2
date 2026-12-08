@@ -113,15 +113,30 @@ public final class ViewOnceMediaResolver {
             int depth = (int) entry[1];
             if (obj == null || !seen.add(obj)) continue;
             if (obj instanceof java.util.Collection<?> coll) {
-                if (depth < MAX_DEPTH) for (Object e : coll) queue.add(new Object[]{e, depth + 1});
+                if (depth < MAX_DEPTH) {
+                    for (Object e : coll) {
+                        if (seen.size() + queue.size() >= MAX_NODES) break;
+                        queue.add(new Object[]{e, depth + 1});
+                    }
+                }
                 continue;
             }
             if (obj instanceof Map<?, ?> map) {
-                if (depth < MAX_DEPTH) for (Object v : map.values()) queue.add(new Object[]{v, depth + 1});
+                if (depth < MAX_DEPTH) {
+                    for (Object v : map.values()) {
+                        if (seen.size() + queue.size() >= MAX_NODES) break;
+                        queue.add(new Object[]{v, depth + 1});
+                    }
+                }
                 continue;
             }
             if (obj instanceof Object[] arr) {
-                if (depth < MAX_DEPTH) for (Object e : arr) queue.add(new Object[]{e, depth + 1});
+                if (depth < MAX_DEPTH) {
+                    for (Object e : arr) {
+                        if (seen.size() + queue.size() >= MAX_NODES) break;
+                        queue.add(new Object[]{e, depth + 1});
+                    }
+                }
                 continue;
             }
             String className = obj.getClass().getName();
@@ -151,7 +166,7 @@ public final class ViewOnceMediaResolver {
                         } else if (f.getType() == long.class) {
                             long lv = (Long) v;
                             if (lv != 0 && lv != Long.MAX_VALUE && !out.keys.contains(lv)) out.keys.add(lv);
-                        } else if (!f.getType().isPrimitive()) {
+                        } else if (!f.getType().isPrimitive() && seen.size() + queue.size() < MAX_NODES) {
                             queue.add(new Object[]{v, depth + 1});
                         }
                     } catch (Throwable ignored) {}

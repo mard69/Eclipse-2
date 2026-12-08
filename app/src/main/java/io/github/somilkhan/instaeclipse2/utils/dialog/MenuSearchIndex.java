@@ -20,8 +20,11 @@ final class MenuSearchIndex {
     /** Rows: label (0 = Extras entry label), flag, section method. */
     static final Object[][] ROWS = {
         {R.string.ig_dialog_distraction_hide_notes_tray, "hideNotesTray", "showMessagesOptions"},
+        {R.string.ig_dialog_ghost_bypass_screenshot, "isGhostScreenshot", "showMessagesOptions"},
+        {R.string.ig_dialog_ghost_allow_screenshots_dms, "allowScreenshots", "showMessagesOptions"},
         {R.string.ig_dialog_downloader_view_once, "enableViewOnceDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_view_once_auto, "enableViewOnceAutoSave", "showDownloaderOptions"},
+        {R.string.ig_dialog_ghost_permanent_view_once, "permanentViewMode", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_offer_audio, "offerAudioDownload", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_username_subfolder, "downloaderUsernameFolder", "showDownloaderOptions"},
         {R.string.ig_dialog_downloader_add_timestamp, "downloaderAddTimestamp", "showDownloaderOptions"},

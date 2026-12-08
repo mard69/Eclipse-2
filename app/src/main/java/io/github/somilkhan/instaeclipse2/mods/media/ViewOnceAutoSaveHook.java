@@ -108,6 +108,17 @@ public class ViewOnceAutoSaveHook {
     private static final Map<String, Long> SAVED_KEYS = new ConcurrentHashMap<>();
 
     /**
+     * v8: auto-save is on when the user turned on the auto-save switch OR the
+     * permanent-save switch ("Unlock View-Once/Twice"). One switch is the
+     * permanent save: turning it on keeps the photo in the chat AND saves
+     * the full media file, so it must also drive this trigger. Neither
+     * switch ever turns itself on — both are OFF by default.
+     */
+    static boolean autoSaveEnabled() {
+        return FeatureFlags.enableViewOnceAutoSave || FeatureFlags.permanentViewMode;
+    }
+
+    /**
      * Entry point called from {@link io.github.somilkhan.instaeclipse2.mods.ghost.GhostViewOnceHook}'s
      * callback on the same seen-reporter method (v6).
      *
@@ -136,9 +147,10 @@ public class ViewOnceAutoSaveHook {
         if (args != null) for (Object a : args)
             argTypes.append(a == null ? "null" : a.getClass().getName()).append(',');
         ModuleLog.line(TAG + "seen reporter fired (autoSave=" + FeatureFlags.enableViewOnceAutoSave
+                + " permanent=" + FeatureFlags.permanentViewMode
                 + " args=[" + argTypes + "])");
         FeatureStatusTracker.setHooked("ViewOnceAutoSave");
-        if (!FeatureFlags.enableViewOnceAutoSave) return;
+        if (!autoSaveEnabled()) return;
         // The reporter fires when a view-once is opened/seen. Capture the
         // arguments now (they are the only handle on the opened item) and
         // attempt the save on a delay: the media is still being fetched at

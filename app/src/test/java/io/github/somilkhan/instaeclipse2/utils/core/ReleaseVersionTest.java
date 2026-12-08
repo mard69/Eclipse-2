@@ -11,8 +11,8 @@ public class ReleaseVersionTest {
 
     @Test
     public void versionIs0100AboveOriginalBeta() {
-        assertEquals("0.10.5", BuildConfig.VERSION_NAME);
-        assertEquals(30, BuildConfig.VERSION_CODE);
+        assertEquals("0.10.6", BuildConfig.VERSION_NAME);
+        assertEquals(31, BuildConfig.VERSION_CODE);
         assertTrue("must update over the original 0.8.3 beta (code 21)", BuildConfig.VERSION_CODE > 21);
     }
 

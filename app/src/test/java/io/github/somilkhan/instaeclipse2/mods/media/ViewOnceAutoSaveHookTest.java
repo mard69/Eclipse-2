@@ -128,4 +128,21 @@ public class ViewOnceAutoSaveHookTest {
         assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(normal));
         assertNull(ViewOnceAutoSaveHook.downloadableViewOnceMedia(null));
     }
+
+    @Test
+    public void autoSaveEnabledByEitherSwitch() {
+        // v8: "Unlock View-Once/Twice" is the permanent save — one switch that
+        // keeps the photo in the chat AND saves the file — so it must also
+        // drive the auto-save trigger. Both switches are OFF by default.
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.enableViewOnceAutoSave = false;
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.permanentViewMode = false;
+        assertFalse(ViewOnceAutoSaveHook.autoSaveEnabled());
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.enableViewOnceAutoSave = true;
+        assertTrue(ViewOnceAutoSaveHook.autoSaveEnabled());
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.enableViewOnceAutoSave = false;
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.permanentViewMode = true;
+        assertTrue(ViewOnceAutoSaveHook.autoSaveEnabled());
+        io.github.somilkhan.instaeclipse2.utils.feature.FeatureFlags.permanentViewMode = false;
+        assertFalse(ViewOnceAutoSaveHook.autoSaveEnabled());
+    }
 }

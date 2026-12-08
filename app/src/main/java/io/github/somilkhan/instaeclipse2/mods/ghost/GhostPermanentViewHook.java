@@ -109,6 +109,18 @@ public class GhostPermanentViewHook {
         }
     }
 
+    /**
+     * Pure conversion decision, unit-tested (v8): the switch OFF leaves a
+     * view-once untouched (false for any original type); ON converts an
+     * unconsumed once/twice media to permanent, and still refuses media
+     * whose views are already used up.
+     */
+    static boolean shouldConvertPermanent(boolean permanentSwitchOn, String original, int seenCount) {
+        if (!permanentSwitchOn) return false;
+        if (original == null) return false;
+        return !PermanentViewModel.consumed(original, seenCount);
+    }
+
     private static XC_MethodHook buildHook() {
         return new XC_MethodHook() {
             @Override
@@ -130,8 +142,7 @@ public class GhostPermanentViewHook {
 
                 // Decide before mutating anything: original once/twice type, then the seen gate.
                 String original = PermanentViewModel.originalMode(result);
-                if (original == null) return;
-                if (PermanentViewModel.consumed(original, seenCount)) return; // views used up
+                if (!shouldConvertPermanent(true, original, seenCount)) return;
 
                 // Collect id/timestamp keys from the object graph (the parsed model X/02b7 holds a
                 // nested Media whose id also appears on the render side as ExtendedImageUrl.A07 —
@@ -145,6 +156,8 @@ public class GhostPermanentViewHook {
                 if (PermanentViewModel.rewriteViewModes(result, PERMANENT) > 0) {
                     for (Long k : keys) ORIGINAL_BY_KEY.put(k, original);
                     ModuleLog.line("(IE|ViewOnceMedia) mode=" + original + " seen=" + seenCount + " keys=" + keys);
+                    // v8 logcat diagnostic: mode + seen count only, no media ids/URLs.
+                    android.util.Log.i("Eclipse2", "PermanentView rewrite mode=" + original + " seen=" + seenCount);
                 }
             }
         };

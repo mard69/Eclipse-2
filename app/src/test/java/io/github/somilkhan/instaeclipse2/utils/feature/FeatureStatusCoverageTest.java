@@ -49,8 +49,10 @@ public class FeatureStatusCoverageTest {
     @Test public void everyRegisteredFeatureReportsItsHook() throws IOException {
         Set<String> keys = registeredKeys(read(src("utils/feature/FeatureManager.java")),
                 read(src("utils/feature/ExtrasFeatures.java")));
-        // Eclipse 2 Minimal (v7): only the four kept features are registered.
-        assertEquals(Set.of("ViewOnceDownload", "ViewOnceAutoSave", "CustomTheme", "HideNotesTray"), keys);
+        // Eclipse 2 Minimal (v8): the four kept features plus the three v8
+        // restored ones (screenshot bypass x2, permanent view-once save).
+        assertEquals(Set.of("ViewOnceDownload", "ViewOnceAutoSave", "CustomTheme", "HideNotesTray",
+                "GhostScreenshot", "AllowScreenshots", "PermanentViewMode"), keys);
         // Catalog features are registered by status id (one per hook group).
         for (FeatureCatalog.Entry e : FeatureCatalog.ALL) if (e.status != null) keys.add(e.status);
 

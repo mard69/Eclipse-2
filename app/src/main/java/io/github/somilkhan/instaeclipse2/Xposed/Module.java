@@ -22,7 +22,9 @@ import io.github.somilkhan.instaeclipse2.compat.XposedHelpers;
 import io.github.somilkhan.instaeclipse2.compat.callbacks.XC_LoadPackage;
 import io.github.somilkhan.instaeclipse2.utils.log.Logging;
 import io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook;
+import io.github.somilkhan.instaeclipse2.mods.ghost.GhostScreenshotDetectionHook;
 import io.github.somilkhan.instaeclipse2.mods.ghost.GhostViewOnceHook;
+import io.github.somilkhan.instaeclipse2.mods.ghost.ScreenshotPermissionHook;
 import io.github.somilkhan.instaeclipse2.mods.media.FeedVideoDownloadHook;
 import io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager;
 import io.github.somilkhan.instaeclipse2.mods.ui.theme.IgThemeHook;
@@ -250,6 +252,9 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     SettingsManager.loadAllFlags(context);
                     ModuleLog.line("(InstaEclipse) flags snapshot: viewOnce=" + FeatureFlags.enableViewOnceDownload
                             + ", viewOnceAuto=" + FeatureFlags.enableViewOnceAutoSave
+                            + ", permanent=" + FeatureFlags.permanentViewMode
+                            + ", screenshot=" + FeatureFlags.isGhostScreenshot
+                            + "/" + FeatureFlags.allowScreenshots
                             + ", theme=" + FeatureFlags.customThemeEnabled
                             + ", hideNotes=" + FeatureFlags.hideNotesTray
                             + ", moduleSourceDir=" + moduleSourceDir);
@@ -312,11 +317,25 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     final Runnable earlyHooks = () -> {
                     if (!earlyDone.compareAndSet(false, true)) return;
                     long earlyStart = android.os.SystemClock.elapsedRealtime();
-                    // Eclipse 2 Minimal (v7): only two early hooks remain.
+                    // Eclipse 2 Minimal (v8): screenshot bypass restored (v7 deleted it),
+                    // plus the seen-reporter hook auto-save lives in.
                     // GhostViewOnceHook is the seen-reporter hook auto-save lives in:
                     // its afterHook always runs, so ViewOnceAutoSaveHook.onSeenReporter
                     // fires even though "Hide View Once Opened" itself was removed
                     // (its flag is never loaded, so the hook never suppresses the report).
+                    // Screenshot detection (X.07WF.GKZ on IG 457) and FLAG_SECURE
+                    // stripping are early hooks too: they must be in place before
+                    // Instagram creates its first Activity / viewer window.
+                    try {
+                        if (!skip("GhostScreenshotDetectionHook")) new GhostScreenshotDetectionHook().handleScreenshotBlock(dexKitBridge); // Screenshot
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(InstaEclipse | GhostScreenshot): ❌ Failed to hook");
+                    }
+                    try {
+                        if (!skip("ScreenshotPermissionHook")) new ScreenshotPermissionHook().install(lpparam.classLoader); // Allow Screenshots
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(InstaEclipse | ScreenshotPermission): ❌ Failed to hook");
+                    }
                     try {
                         if (!skip("GhostViewOnceHook")) new GhostViewOnceHook().handleViewOnceBlock(dexKitBridge); // View Once (auto-save trigger)
                     } catch (Throwable ignored) {
@@ -335,6 +354,8 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     earlyHooks.run();
                     ModuleLog.line("(InstaEclipse) minimal install begin flags=viewOnce:"
                             + FeatureFlags.enableViewOnceDownload + ",auto=" + FeatureFlags.enableViewOnceAutoSave
+                            + ",permanent=" + FeatureFlags.permanentViewMode
+                            + ",screenshot=" + FeatureFlags.isGhostScreenshot + "/" + FeatureFlags.allowScreenshots
                             + ",theme=" + FeatureFlags.customThemeEnabled
                             + ",hideNotes=" + FeatureFlags.hideNotesTray);
 
@@ -362,6 +383,16 @@ public class Module extends io.github.libxposed.api.XposedModule {
                         if (!skip("VoiceMessageDownloadHook")) new io.github.somilkhan.instaeclipse2.mods.media.VoiceMessageDownloadHook().install(dexKitBridge, hostClassLoader);
                     } catch (Throwable ignored) {
                         ModuleLog.line("(InstaEclipse | VoiceDL): ❌ Failed to hook");
+                    }
+
+                    // Permanent save (v8): view-once/twice → permanent (view_mode
+                    // rewrite). The hook itself is gated on permanentViewMode, so
+                    // with the switch off it installs but never rewrites anything.
+                    // Installed here, after IgModels.ensure, like v6 did.
+                    try {
+                        if (!skip("GhostPermanentViewHook")) new GhostPermanentViewHook().install(dexKitBridge, lpparam.classLoader);
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(InstaEclipse | ViewOnceMedia): ❌ Failed to hook");
                     }
 
                     // Crash guard: drop tasks rejected by already-shut-down executors

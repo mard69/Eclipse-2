@@ -24,7 +24,7 @@ public final class FeatureCatalog {
     public enum Type { BOOL, CHOICE, NUMBER, TEXT }
 
     /** Release a feature first shipped in; drives the "New" badge. */
-    public static final String CURRENT_RELEASE = "0.10.5";
+    public static final String CURRENT_RELEASE = "0.10.6";
 
     public static final class Entry {
         public final String key;

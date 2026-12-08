@@ -1329,12 +1329,15 @@ public class FeaturesFragment extends Fragment {
     }
 
     private List<Object> buildMessagesDefs() {
-        // Eclipse 2 Minimal (v7): Messages holds only Hide Notes.
+        // Eclipse 2 Minimal (v8): Messages holds Hide Notes + the screenshot
+        // bypass (restored — v7 deleted it and screenshots stopped working).
         List<Object> defs = new ArrayList<>();
 
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_block, "#5E5CE6", getString(R.string.ig_dialog_distraction_hide_notes_tray), "hideNotesTray")
+                createSwitch(R.drawable.ic_ui_block, "#5E5CE6", getString(R.string.ig_dialog_distraction_hide_notes_tray), "hideNotesTray"),
+                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_bypass_screenshot), "isGhostScreenshot"),
+                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_allow_screenshots_dms), "allowScreenshots")
         ));
 
         return defs;
@@ -1833,11 +1836,14 @@ public class FeaturesFragment extends Fragment {
     private List<Object> buildDownloaderDefs() {
         List<Object> defs = new ArrayList<>();
 
-        // Eclipse 2 Minimal (v7): only the view-once save switches remain.
+        // Eclipse 2 Minimal (v8): the view-once save switches remain, plus the
+        // permanent save ("Unlock View-Once/Twice") — one switch that keeps the
+        // photo in the chat AND saves the full file (see ViewOnceAutoSaveHook).
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
                 createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once), "enableViewOnceDownload"),
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once_auto), "enableViewOnceAutoSave")
+                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once_auto), "enableViewOnceAutoSave"),
+                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_permanent_view_once), "permanentViewMode")
         ));
 
         defs.add(getString(R.string.feat_options));

@@ -470,7 +470,7 @@ public class VoiceMessageDownloadHook {
                     dispatchers++;
                 }
             }
-            ModuleLog.line(TAG + "✅ lookups=" + lookups + " factories=" + factories + " dispatchers=" + dispatchers
+            ModuleLog.line(TAG + "registration counts: lookups=" + lookups + " factories=" + factories + " dispatchers=" + dispatchers
                     + " mapper=" + (audioMapper != null) + " message=" + (messageClass != null ? messageClass.getName() : "?"));
             if (factories > 0 && dispatchers > 0) {
                 // Eclipse 2 Minimal (v7): only the kept view-once save is reported.

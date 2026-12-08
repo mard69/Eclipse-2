@@ -308,11 +308,16 @@ public class SettingsManager {
         // Eclipse 2 Minimal (v7): only the kept features' prefs are loaded.
         // Every other flag keeps its field default (false / "" / 0), so a removed
         // feature can never turn itself back on from a stored pref. In particular
-        // isGhostViewOnce and permanentViewMode are never loaded (always false);
+        // isGhostViewOnce is never loaded (always false);
         // GhostViewOnceHook still installs, because auto-save lives in its callback.
         FeatureFlags.enableViewOnceDownload = prefs.getBoolean("enableViewOnceDownload", false);
         FeatureFlags.enableViewOnceAutoSave = prefs.getBoolean("enableViewOnceAutoSave", false);
         FeatureFlags.hideNotesTray = prefs.getBoolean("hideNotesTray", false);
+        // v8 restored: screenshot bypass + permanent save. Both OFF by default
+        // and never auto-enabled — the user turns them on himself.
+        FeatureFlags.isGhostScreenshot = prefs.getBoolean("isGhostScreenshot", false);
+        FeatureFlags.allowScreenshots = prefs.getBoolean("allowScreenshots", false);
+        FeatureFlags.permanentViewMode = prefs.getBoolean("permanentViewMode", false);
 
         // Downloader options used by the view-once save paths.
         FeatureFlags.downloaderUseOriginal = prefs.getBoolean("downloaderUseOriginal", true);
