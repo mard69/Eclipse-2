@@ -37,19 +37,35 @@ public class ViewOnceAutoSaveHookTest {
 
     @Test
     public void decideFallsBackToFrameWithoutUrl() {
-        // A photo with no URL gets a still frame; a video with no URL gets
-        // NOTHING (v9) — a still frame is not the video, and capturing one is
-        // how unrelated on-screen content used to get saved as a view-once.
-        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.NONE,
+        // v10: a photo AND a video with no URL both get a still frame of
+        // what is on screen — a video saves as one frame. (v9 returned
+        // NONE for a video here, which left a view-once video with no URL
+        // unsaved.)
+        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.FRAME,
                 ViewOnceAutoSaveHook.decide(true, false, true));
         assertEquals(ViewOnceAutoSaveHook.CaptureDecision.FRAME,
                 ViewOnceAutoSaveHook.decide(false, false, true));
     }
 
     @Test
+    public void decideVideoWithNoUrlSavesOneFrame() {
+        // v10 (user's ask): opening a view-once video screenshots it and
+        // saves that one frame — no media URL and no resolved message needed.
+        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.FRAME,
+                ViewOnceAutoSaveHook.decide(true, false, true));
+        // With a URL the full video is downloaded instead of a frame.
+        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.DOWNLOAD,
+                ViewOnceAutoSaveHook.decide(true, true, true));
+    }
+
+    @Test
     public void decideDoesNothingWithoutUrlOrFrame() {
         assertEquals(ViewOnceAutoSaveHook.CaptureDecision.NONE,
                 ViewOnceAutoSaveHook.decide(false, false, false));
+        // v10: no frame candidate (viewer closed / no large image on screen)
+        // saves nothing, for a video too — the thread list is never saved.
+        assertEquals(ViewOnceAutoSaveHook.CaptureDecision.NONE,
+                ViewOnceAutoSaveHook.decide(true, false, false));
     }
 
     @Test

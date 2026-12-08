@@ -44,6 +44,22 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  * on-device when "Hide View Once Opened" was on, even though the screenshot
  * bypass (a different method) kept working.
  *
+ * <p>v10: the screenshot is now the PRIMARY save, not the last resort. The
+ * media-URL / resolver path keeps failing on-device (an unopened raven has
+ * no media URL yet, the seen reporter carries no message object, and the
+ * lookup cache hands back whatever was seen most recently — in v8 that was
+ * feed reels). So on open the hook now photographs the displayed view
+ * itself (in-app {@code View.draw}, never the system screenshot API) on
+ * every attempt, and it does NOT wait for a resolved message or a media
+ * URL: the trigger is the raven-only seen reporter, and the only guards on
+ * the frame are that a large image is actually on screen (at least a
+ * quarter of it, so it never saves the DM thread list / feed) and that the
+ * frame is not blank. A video saves as one still frame. The full-media
+ * download is kept as a secondary path: when a verified view-once message
+ * with a media URL IS available, the full file is downloaded instead of
+ * (or before) a frame. The v9 strict gate still applies to that download
+ * path only — it never gates the screenshot.</p>
+ *
  * What happens on open, in order:
  * <ol>
  *   <li>The opened message is resolved from the reporter arguments ONLY when an
@@ -53,20 +69,22 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  *       random-video bug, and the cache is no longer consulted at all.</li>
  *   <li>The full-quality media is downloaded (Media URLs first — from the
  *       verified Media object only), through {@link FeedVideoDownloadHook#downloadAndSave}.</li>
- *   <li>Only if no media URL can be found after retries does the hook fall back
- *       to an in-app capture — and only for a verified view-once PHOTO, only
- *       when a large image is actually on screen. Never for a video, never
- *       for an unverified message, never a picture of the feed/thread list.
- *       screenshot: it never calls the screenshot APIs, never writes to the
- *       Screenshots folder, and never triggers the OS screenshot broadcast that
- *       Instagram's screenshot detection listens for — it is the same in-process
- *       {@code View.draw} technique {@code FeedPhotoZoomHook} already uses.
- *       Honest limits: a captured frame is a still photo, never a video — for a
- *       video with no media URL the hook saves one frame and says so in the toast;
- *       and if the viewer renders on a {@code SurfaceView}/{@code TextureView} or
- *       a hardware-accelerated Compose layer, {@code View.draw} can return a blank
- *       frame, which is detected (all sampled pixels identical) and retried, then
- *       reported as a failure rather than saved as a black image.</li>
+ *   <li>(v10) The in-app screenshot is now the primary save, on every
+ *       attempt: the displayed frame is captured with {@code View.draw}
+ *       and saved as a JPEG — no message object and no media URL needed,
+ *       because the trigger is the raven-only seen reporter and the frame
+ *       is only saved when a large, non-blank image is actually on
+ *       screen. A video saves as one still frame. It never calls the
+ *       system screenshot APIs, never writes to the Screenshots folder,
+ *       and never triggers the OS screenshot broadcast that Instagram's
+ *       screenshot detection listens for — it is the same in-process
+ *       {@code View.draw} technique {@code FeedPhotoZoomHook} already
+ *       uses. Honest limit: if the viewer renders on a
+ *       {@code SurfaceView}/{@code TextureView} or a
+ *       hardware-accelerated Compose layer, {@code View.draw} can return
+ *       a blank frame, which is detected (all sampled pixels identical)
+ *       and retried at the next delay, then reported as a failure rather
+ *       than saved as a black image.</li>
  * </ol>
  *
  * Guarded once per media: a media id / URL is saved at most once per 10 minutes,
@@ -142,84 +160,93 @@ public class ViewOnceAutoSaveHook {
         // the exact moment the report fires.
         Object[] captured = args != null ? args.clone() : new Object[0];
         ModuleLog.line(TAG + "opened a view-once (seen reporter fired)");
+        // v10: one flag per open, shared by the three attempts — the first
+        // attempt that saves a frame marks it, so later attempts do not save
+        // the same photo a second time. (The media-download path has its own
+        // in-flight dedupe key; the frame path has no media id to key on, so
+        // without this flag every attempt would save its own screenshot.)
+        final java.util.concurrent.atomic.AtomicBoolean savedThisOpen =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
         for (int i = 0; i < ATTEMPT_DELAYS.length; i++) {
             final int attempt = i;
             FeedVideoDownloadHook.mainHandler.postDelayed(
-                    () -> attemptCapture(captured, attempt), ATTEMPT_DELAYS[i]);
+                    () -> attemptCapture(captured, attempt, savedThisOpen), ATTEMPT_DELAYS[i]);
         }
     }
 
-    /** One capture attempt: media download first, in-app frame capture second.
-     *  v9 STRICT gate: nothing is saved unless the resolved message is PROVEN to be a
-     *  view-once DM message (see {@link #downloadableViewOnceMedia}). A message that
-     *  cannot be tied to the current reporter invocation is skipped on EVERY attempt —
-     *  never a cached message, never a frame of whatever is on screen. That is the
-     *  feed-reel bug: the old code fell back to a 15-second lookup cache and, on the
-     *  last attempt, to a frame capture, so a reel / normal DM video seen around the
-     *  same time was downloaded into the Eclipse 2 folder as if it were a view-once. */
-    private static void attemptCapture(Object[] seenArgs, int attempt) {
+    /** One capture attempt: in-app screenshot first, full-media download second.
+     *  v10 PRIMARY path: photograph what is on screen (the v5 {@code View.draw}
+     *  frame capture) on EVERY attempt — it does not need a resolved message,
+     *  a media URL, or the v9 strict gate, because the trigger itself is the
+     *  raven-only seen reporter and the frame is only saved when a large,
+     *  non-blank image is actually on screen. A video saves as one still
+     *  frame. The v9 strict gate still applies to the SECONDARY path only:
+     *  the full file is downloaded only when a verified view-once message
+     *  with a media URL is available; an unverified message, a reel, a
+     *  normal DM video or a stale cache can never trigger a download. */
+    private static void attemptCapture(Object[] seenArgs, int attempt,
+            java.util.concurrent.atomic.AtomicBoolean savedThisOpen) {
         try {
+            if (savedThisOpen.get()) return; // a previous attempt already saved this open
             Object msg = resolveMessage(seenArgs);
-            if (msg == null) {
-                // v9: no verified view-once message for THIS reporter invocation.
-                // Do not guess from a cache and do not photograph the screen — a
-                // reel or feed post open at the same time is not a view-once.
-                logSkipped("no verified view-once message");
-                return;
-            }
-            Object media = downloadableViewOnceMedia(msg);
-            if (media == null) {
-                // v9: the resolved message is NOT a verified view-once message
-                // (normal DM photo/video, feed post, reel, story). Skip — and
-                // never frame-capture it: the frame would be that other content.
-                logSkipped("resolved message is not a verified view-once");
-                return;
-            }
-            logDiag("attempt " + attempt + ": message verified, media verified");
-            String user = media != null ? FeedVideoDownloadHook.extractUsernameFromMediaObject(media) : null;
-            if (user == null || user.isEmpty()) user = "viewonce";
-            String key = media != null ? dedupeKey(media, null) : null;
-            if (key != null && isSaved(key)) {
-                ModuleLog.line(TAG + "already auto-saved, skipping");
-                logDiag("attempt " + attempt + ": already saved, skipping");
-                return;
-            }
-            // 1) Full-quality media download (photo or video) — URLs from the
-            // verified media object ONLY. v9: no collectCdnUrls(msg) fallback —
-            // that scans the whole message graph, and for a thread-level message
-            // it can hand back a reel's video URL instead of this photo's.
-            List<String> urls = media != null
-                    ? FeedVideoDownloadHook.extractAllUrlsFromMedia(
-                            io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication(), media)
-                    : new ArrayList<>();
-            if (urls != null && !urls.isEmpty()) {
-                logDiag("attempt " + attempt + ": verified media urls=" + urls.size());
-                boolean started = downloadBestUrl(urls, user, media, key);
-                if (started) {
-                    logDiag("attempt " + attempt + ": download started");
-                    return; // outcome is logged async; key is marked in-flight at start
+            Object media = msg == null ? null : downloadableViewOnceMedia(msg);
+            List<String> urls = new ArrayList<>();
+            String key = null;
+            String user = "viewonce";
+            boolean isVideo = false;
+            if (media != null) {
+                // Secondary path: full-quality media download, verified only.
+                String u = FeedVideoDownloadHook.extractUsernameFromMediaObject(media);
+                if (u != null && !u.isEmpty()) user = u;
+                key = dedupeKey(media, null);
+                if (key != null && isSaved(key)) {
+                    ModuleLog.line(TAG + "already auto-saved, skipping");
+                    logDiag("attempt " + attempt + ": already saved, skipping");
+                    return;
                 }
-                ModuleLog.line(TAG + "media download failed to start, falling back to frame capture");
-                logDiag("attempt " + attempt + ": download failed to start");
+                logDiag("attempt " + attempt + ": message verified, media verified");
+                urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(
+                        io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication(), media);
+                if (urls != null && !urls.isEmpty()) {
+                    logDiag("attempt " + attempt + ": verified media urls=" + urls.size());
+                    isVideo = isVideoMedia(urls);
+                    boolean started = downloadBestUrl(urls, user, media, key);
+                    if (started) {
+                        logDiag("attempt " + attempt + ": download started");
+                        return; // full file on its way; do not also save a frame
+                    }
+                    ModuleLog.line(TAG + "media download failed to start, falling back to frame capture");
+                    logDiag("attempt " + attempt + ": download failed to start");
+                    // v10: the URL exists but the download could not start —
+                    // clear it so decide() falls through to the frame capture
+                    // instead of returning DOWNLOAD and saving nothing.
+                    urls = new ArrayList<>();
+                } else {
+                    ModuleLog.line(TAG + "attempt " + attempt + ": no media URL yet — trying frame capture");
+                    logDiag("attempt " + attempt + ": verified media, no URLs yet");
+                }
             } else {
-                ModuleLog.line(TAG + "attempt " + attempt + ": no media URL yet");
-                logDiag("attempt " + attempt + ": verified media, no URLs yet");
+                // v10: no verified message/media is NOT a reason to skip. The
+                // reporter carries no message object, so on a clean open the
+                // message is usually unresolvable — that is exactly why the
+                // screenshot is the primary path now.
+                logDiag("attempt " + attempt + ": no verified message/media — screenshot path needs none");
             }
-            if (attempt < ATTEMPT_DELAYS.length - 1) return; // media may still arrive; retry later
-            // 2) Last resort: in-app frame capture — verified view-once PHOTO only.
-            // v9: never frame-capture a video (decide() returns NONE for video),
-            // and require a large image on screen so a closed viewer can never
-            // save a picture of the thread/feed list as if it were the photo.
-            boolean isVideo = media != null && isVideoMedia(urls);
-            CaptureDecision decision = decide(isVideo, false, true);
+            // PRIMARY path (v10): in-app screenshot of the displayed view.
+            // captureFrame itself refuses a small image (<1/4 screen, e.g. the
+            // thread list after the viewer closed) and a blank frame, and
+            // returns false for those — the next attempt then retries.
+            CaptureDecision decision = decide(isVideo, urls != null && !urls.isEmpty(), true);
             if (decision != CaptureDecision.FRAME) {
-                ModuleLog.line(TAG + "no view-once media found at open time");
-                logDiag("attempt " + attempt + ": no frame capture (video=" + isVideo + ")");
+                logDiag("attempt " + attempt + ": no frame capture (decision=" + decision + ")");
                 return;
             }
             boolean frameSaved = captureFrame(user, media, isVideo, true);
             logDiag("attempt " + attempt + ": frame capture saved=" + frameSaved);
-            if (frameSaved && key != null) markSaved(key);
+            if (frameSaved) {
+                savedThisOpen.set(true);
+                if (key != null) markSaved(key);
+            }
         } catch (Throwable t) {
             ModuleLog.line(TAG + "attempt " + attempt + " failed: " + t);
         }
@@ -276,13 +303,6 @@ public class ViewOnceAutoSaveHook {
     static Object downloadableViewOnceMedia(Object msg) {
         if (msg == null) return null;
         return findViewOnceMedia(msg);
-    }
-
-    /** Skip log, visible both in the module log and in adb logcat (the log
-     *  mirror is empty on LSPatch-signed Instagram). No contents/URLs/ids. */
-    private static void logSkipped(String reason) {
-        ModuleLog.line(TAG + "skipped: " + reason);
-        logDiag("skipped: " + reason);
     }
 
     /** v9 item-2 diagnostic: every step of a capture attempt is mirrored to
@@ -492,15 +512,16 @@ public class ViewOnceAutoSaveHook {
     }
 
     /** What a capture attempt should do. Pure logic, tested.
-     *  v9: a video with no URL gets NONE — never frame-capture a video. A
-     *  still frame is not the video, and capturing one is how unrelated
-     *  on-screen content used to get saved as if it were the view-once. */
+     *  v10: a video with no URL saves as ONE still frame of what is on
+     *  screen — that is the user's ask, and the frame is gated by the
+     *  trigger (raven-only seen reporter) plus a large non-blank image, so
+     *  it cannot be a reel or a thread list. v9 returned NONE for video
+     *  here; that is what left a view-once video with no URL unsaved. */
     enum CaptureDecision { DOWNLOAD, FRAME, NONE }
 
     static CaptureDecision decide(boolean isVideo, boolean hasUrl, boolean hasBitmapCandidate) {
         if (hasUrl) return CaptureDecision.DOWNLOAD;
-        if (isVideo) return CaptureDecision.NONE; // never frame-capture a video
-        if (hasBitmapCandidate) return CaptureDecision.FRAME; // still photo only — see class doc
+        if (hasBitmapCandidate) return CaptureDecision.FRAME; // photo, or one frame of a video
         return CaptureDecision.NONE;
     }
 
