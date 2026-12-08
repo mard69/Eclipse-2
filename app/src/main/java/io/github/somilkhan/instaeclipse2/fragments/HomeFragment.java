@@ -61,7 +61,7 @@ public class HomeFragment extends Fragment {
 
     private static final String PREFS_NAME = "instaeclipse_cache";
     private static final String PREF_PINNED = "homePinnedShortcuts";
-    private static final String DEFAULT_PINNED = "customThemeEnabled,hideNotesTray,enableViewOnceDownload,enableViewOnceAutoSave";
+    private static final String DEFAULT_PINNED = "customThemeEnabled,hideNotesTray,enableDmMediaDownload,permanentViewMode";
     private static final int MAX_PINNED = 8;
 
     /**
@@ -72,7 +72,7 @@ public class HomeFragment extends Fragment {
     // Eclipse 2 Minimal (v7): only the kept feature switches count here.
     private static final String[] FEATURE_KEYS = {
             "hideNotesTray", "customThemeEnabled",
-            "enableViewOnceDownload", "enableViewOnceAutoSave"
+            "enableDmMediaDownload", "permanentViewMode"
     };
 
     /** Distraction keys FeaturesFragment locks while Extreme Mode is on. */
@@ -99,8 +99,8 @@ public class HomeFragment extends Fragment {
     // Eclipse 2 Minimal (v7): only the kept features have home shortcuts.
     private static final List<Shortcut> CATALOG = Arrays.asList(
             new Shortcut("customThemeEnabled", R.string.theme_enable, R.drawable.ic_ui_palette, 0xFFFF375F),
-            new Shortcut("enableViewOnceDownload", R.string.ig_dialog_downloader_view_once, R.drawable.ic_ui_download, 0xFFFF9F0A),
-            new Shortcut("enableViewOnceAutoSave", R.string.ig_dialog_downloader_view_once_auto, R.drawable.ic_ui_download, 0xFFFF9F0A),
+            new Shortcut("enableDmMediaDownload", R.string.ig_dialog_downloader_dm_media, R.drawable.ic_ui_download, 0xFFFF9F0A),
+            new Shortcut("permanentViewMode", R.string.ig_dialog_ghost_permanent_view_once, R.drawable.ic_ui_eye, 0xFF5E5CE6),
             new Shortcut("hideNotesTray", R.string.ig_dialog_distraction_hide_notes_tray, R.drawable.ic_ui_block, 0xFF5E5CE6)
     );
 

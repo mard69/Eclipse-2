@@ -32,37 +32,48 @@ import io.github.somilkhan.instaeclipse2.utils.i18n.I18n;
 import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
 
 /**
- * Download voice messages from the DM long-press menu (#223).
+ * Download voice messages from the DM long-press menu (#223), and — since
+ * v11 — the whole InstaEclipse 0.8.2 view-once save system, copied whole.
  *
- * Also carries the view-once download row: long-pressing a view-once / view-twice DM bubble
- * adds a "Download view once" row that saves its photo or video through the DM-media
- * downloader (see {@link ViewOnceMediaResolver} for how a raven message is recognised).
+ * <p>How a view-once photo saves in v11 (exactly like InstaEclipse 0.8.2,
+ * verified by decompiling that APK): there is NO dedicated "Download view
+ * once" row and NO view-once download switch. {@link
+ * io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook}
+ * rewrites {@code view_mode} "once"/"replayable" to the literal string
+ * "permanent" at JSON-parse time (only for unconsumed media), so Instagram
+ * itself treats the message as a permanent DM photo and builds its NORMAL
+ * long-press menu — including its native Save row ({@code SAVE_MEDIA}).
+ * {@link io.github.somilkhan.instaeclipse2.mods.ghost.GhostEphemeralKeepHook}
+ * blocks the vanish-delete, the "mark_ephemeral_item_ranges_viewed" server
+ * ping and zeroes future expiry timestamps, and {@link
+ * io.github.somilkhan.instaeclipse2.mods.ghost.ViewOnceBadgeHook} swaps
+ * "permanent" back to the original mode in the UI props constructor so the
+ * badge still says view-once. This class then intercepts the native
+ * {@code SAVE_MEDIA} tap in the action dispatcher (below): it takes the
+ * message object from the dispatch args, {@code mediaOf()} BFS-finds its
+ * {@code com.instagram.feed.media.Media} (depth &le; 3, &le; 300 nodes) and
+ * {@code downloadDmMedia()} downloads the largest image to
+ * {@code <sender>_dm_<mediaId>.jpg} and consumes the tap, so IG's own Save
+ * never runs. It needs BOTH "Unlock View-Once/Twice"
+ * ({@code permanentViewMode}) AND "Download DM Photos &amp; Videos"
+ * ({@code enableDmMediaDownload}) ON — the permanent rewrite alone only
+ * makes the Save row appear; the interception is what writes the file.
  *
- * How it differs from InstaEclipse 0.8.2 (verified by decompiling that APK): InstaEclipse
- * has NO dedicated view-once row at all — its view-once download works through the
- * permanent-view rewrite ("Unlock View-Once/Twice" turns the raven message into a normal
- * DM photo/video) plus the normal SAVE_MEDIA download path. Eclipse 2 keeps that path
- * working AND adds an explicit row, so the download also works with permanent view off.
- * Two rules are borrowed from InstaEclipse and are what make the row reliable:
- * (1) a menu row is never gated on a media URL at menu-build time — InstaEclipse's menu
- * hook only looks at the message type and the menu's own rows, and resolves every URL at
- * tap time; (2) the long-pressed message is taken from the menu factory's own arguments
- * when the ": null_direct_message" lookup did not capture it (visual messages can reach
- * the menu without that lookup firing). v2 broke rule (1): it only showed the row when
- * the message graph already held a CDN URL, but an unopened raven message carries no full
- * media URL yet — its media is fetched on demand — so the row never appeared.
- * v3 removed the URL gate, but still showed no row on-device (switch on, v3 loaded,
- * 2026-12-07): on IG 457/458 the factory (MessageActionsViewModel#A00) carries no
- * message object at all, so rule (2) was a no-op there and the row still depended on
- * the lookup cache. v4 therefore (a) shows the row on the visual-row signal alone,
- * with no captured message, resolving the message at tap time from the ViewModel, the
- * pending capture or the lookup cache; (b) appends the row in the factory afterHook
- * straight to the returned ViewModel's own action list, in case the factory does not
- * render the input list it was given; and (c) logs every decision point so one log
- * screenshot says which half failed.
+ * <p>Removed in v11 ("remove our technique"): the dedicated long-press
+ * "Download view once" row (v1–v4 — the menu factory on IG 457/458 carries
+ * no message object, so the row never appeared on-device), the auto-save on
+ * open (v5–v10 — the seen reporter carries no message object and the lookup
+ * cache handed back feed reels in v8), and the whole-graph
+ * {@code ViewOnceMediaResolver} path (deleted with it). The URL is resolved
+ * at TAP time from the dispatcher message object, after the photo has been
+ * opened and its Media is fully loaded — never at menu time.
+ *
+ * <p>Not ported from InstaEclipse: its {@code actionName()} declaring-class
+ * comparison (Eclipse v7 already fixed that correctly — keep the v7 fix);
+ * its voice/sticker-only {@code downloadUrl()}; its Compose proxy tap path.
  *
  * - The menu is built by the static factory of the named class MessageActionsViewModel; its
- *   main action list is a List<LongPressActionData> argument. We append a row built like IG's own
+ *   main action list is a List&lt;LongPressActionData&gt; argument. We append a row built like IG's own
  *   helper (new LongPressActionData(null, style, action, null, null, icon, null, label, ...)),
  *   carried by the action enum value named SAVE_MEDIA (not used in the DM long-press list).
  * - The long-pressed message comes from the message lookup in the class using
@@ -72,7 +83,7 @@ import io.github.somilkhan.instaeclipse2.utils.log.ModuleLog;
  *   action and the message; SAVE_MEDIA on a voice message is consumed and downloaded.
  * - Audio URL: the message's AudioInfoIntf (found through its fields / Media) mapped by IG's
  *   serializer (static AudioInfoIntf -> Map using "audio_src_expiration_timestamp_us" +
- *   "waveform_sampling_frequency_hz") → "audio_src".
+ *   "waveform_sampling_frequency_hz") &rarr; "audio_src".
  */
 public class VoiceMessageDownloadHook {
 
@@ -89,13 +100,6 @@ public class VoiceMessageDownloadHook {
     private static final String TRANSLATE_CARRIER = "DEBUG";
     private static volatile Object lastMessage;
     private static volatile long lastMessageAt;
-    // v4: decision carried from the factory beforeHook to its afterHook on the same
-    // call, so the row can also be appended straight to the ViewModel's own action
-    // list when the arg-list replacement did not take (see afterHook below).
-    private static volatile long lastVisualMenuAt;
-    private static volatile boolean lastMenuShowViewOnce;
-    private static volatile Object pendingViewOnceMessage;
-    private static volatile long pendingViewOnceMessageAt;
     private static Class<?> messageClass;
     private static Class<?> audioInfoClass;
     private static Method audioMapper;
@@ -150,14 +154,6 @@ public class VoiceMessageDownloadHook {
                 XposedBridge.hookMethod(m, new XC_MethodHook() {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        // v5 fix (full-review §7): reset the decision carried to the
-                        // afterHook FIRST, before any early return below. The two
-                        // early returns (no target list / no candidate) used to leave
-                        // the previous menu's visual flag behind, so the afterHook
-                        // could append a "Download view once" row to a different,
-                        // non-visual menu opened within 5 s.
-                        lastVisualMenuAt = 0;
-                        lastMenuShowViewOnce = false;
                         // v7 (ChatGPT fix #5): logcat line for adb debugging — the log
                         // mirror is empty on LSPatch-signed Instagram, so this goes to
                         // android.util.Log directly. Arg types + list sizes only: no
@@ -165,11 +161,11 @@ public class VoiceMessageDownloadHook {
                         try {
                             android.util.Log.i("Eclipse2", "Menu factory invoked args=" + describeFactoryArgs(param.args));
                         } catch (Throwable ignored) {}
-                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend && !FeatureFlags.enableViewOnceDownload) || ctor == null) {
+                        if ((!FeatureFlags.enableVoiceDownload && !FeatureFlags.translateMessages && !FeatureFlags.bulkUnsend) || ctor == null) {
                             // v4 diagnostic: this used to return silently, so a switched-off
                             // feature or a missing 11-param LongPressActionData constructor
                             // looked identical to "the hook never fired". Log the reason.
-                            ModuleLog.line(TAG + "menu hook: skipped (voice=" + FeatureFlags.enableVoiceDownload + " translate=" + FeatureFlags.translateMessages + " bulk=" + FeatureFlags.bulkUnsend + " viewOnce=" + FeatureFlags.enableViewOnceDownload + " ctor=" + (ctor != null) + ")");
+                            ModuleLog.line(TAG + "menu hook: skipped (voice=" + FeatureFlags.enableVoiceDownload + " translate=" + FeatureFlags.translateMessages + " bulk=" + FeatureFlags.bulkUnsend + " ctor=" + (ctor != null) + ")");
                             return;
                         }
                         // The long-pressed message: prefer the factory's own arguments — the
@@ -187,40 +183,22 @@ public class VoiceMessageDownloadHook {
                         Object msg = messageFromArgs(param.args);
                         String msgSrc = msg != null ? "args" : "none";
                         if (msg == null) { msg = recentMessage(); if (msg != null) msgSrc = "cache"; }
-                        // IG's own "Report a Visual Message bug" row only exists on visual
-                        // messages, so it is a version-proof signal for a raven message even
-                        // when the model scan found no ephemeral marker. Scan ALL List args:
-                        // A00 takes three Lists on 457/458, and stopping at the first one
-                        // could miss the actions list. The inventory is logged so a future
-                        // "row missing" report shows exactly which lists the factory got.
-                        boolean visualRow = false;
+                        // List inventory (logged): A00 takes three Lists on 457/458, and
+                        // stopping at the first one could miss the actions list.
                         int listArgs = 0;
                         StringBuilder listInfo = new StringBuilder();
                         for (Object a : param.args) {
                             if (a instanceof List<?> l) {
                                 listArgs++;
                                 listInfo.append("[").append(l.size()).append(":");
-                                if (!l.isEmpty()) {
-                                    listInfo.append(l.get(0).getClass().getSimpleName());
-                                    if (listHasData(l, data) && hasRow(l, "REPORT_BUG_FOR_VISUAL_MEDIA")) visualRow = true;
-                                }
+                                if (!l.isEmpty()) listInfo.append(l.get(0).getClass().getSimpleName());
                                 listInfo.append("]");
                             }
                         }
                         String url = FeatureFlags.enableVoiceDownload && msg != null ? audioUrl(msg) : null;
                         // Translate (like comments): hand a text message to the user's translator app.
                         String text = FeatureFlags.translateMessages && url == null && msg != null ? messageText(msg) : null;
-                        // View-once: the long-pressed message's Media, only when it is a raven
-                        // (view once / view twice) message — normal DM photos stay on the
-                        // enableDmMediaDownload path and never get this row.
-                        Object viewOnceMedia = FeatureFlags.enableViewOnceDownload && msg != null
-                                ? ViewOnceMediaResolver.findViewOnceMedia(msg,
-                                        io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)
-                                : null;
-                        boolean viewOnceCandidate = viewOnceMedia != null || (FeatureFlags.enableViewOnceDownload && msg != null
-                                && ViewOnceMediaResolver.isVisualMessage(msg,
-                                        io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY));
-                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " msgSrc=" + msgSrc + " voice=" + (url != null) + " text=" + (text != null) + " viewOnce=" + (viewOnceMedia != null) + " viewOnceCandidate=" + viewOnceCandidate + " visualRow=" + visualRow + " lists=" + listArgs + listInfo);
+                        ModuleLog.line(TAG + "menu: message=" + (msg != null) + " msgSrc=" + msgSrc + " voice=" + (url != null) + " text=" + (text != null) + " lists=" + listArgs + listInfo);
                         // Target list: the one holding IG's visual row if there is one,
                         // else the first actions list. (v3 took the first matching list,
                         // which on 457/458 need not be the displayed actions list.)
@@ -234,7 +212,7 @@ public class VoiceMessageDownloadHook {
                         for (int i = 0; i < param.args.length; i++) {
                             if (i != targetList) continue;
                             if (!(param.args[i] instanceof List<?> list) || list.isEmpty() || !listHasData(list, data)) continue;
-                            if (url == null && text == null && !viewOnceCandidate && !visualRow) {
+                            if (url == null && text == null) {
                                 if (msg != null && FeatureFlags.enableVoiceDownload) dumpTypes(msg);
                                 return;
                             }
@@ -261,112 +239,16 @@ public class VoiceMessageDownloadHook {
                                     }
                                 }
                             }
-                            // Show the row whenever this menu is for a visual message — IG's
-                            // own visual row says so, or the message itself scans as one. The
-                            // URL is resolved at TAP time (downloadViewOnce), never here: v2
-                            // required a CDN URL already in the message graph before showing
-                            // the row, but an unopened raven message carries no full media URL
-                            // yet, so the row never appeared. v4: the row no longer requires
-                            // a captured message either — on IG 457/458 the factory carries
-                            // no message object and the lookup cache may be empty for visual
-                            // messages, which is exactly why v3 (switch on, v3 loaded) still
-                            // showed no row. A visual menu with no message yet shows the row
-                            // anyway; the tap resolves the message from the ViewModel (see
-                            // afterHook), the pending capture, or the lookup cache, and toasts
-                            // "nothing found" only if all three are empty.
-                            boolean showViewOnce = FeatureFlags.enableViewOnceDownload
-                                    && (viewOnceCandidate || visualRow);
-                            lastVisualMenuAt = System.currentTimeMillis();
-                            lastMenuShowViewOnce = showViewOnce;
-                            if (FeatureFlags.enableViewOnceDownload && visualRow && msg == null) {
-                                ModuleLog.line(TAG + "view-once: visual menu but no message captured (lookup + args) — showing row anyway");
-                            }
-                            if (showViewOnce) {
-                                // Carried by SAVE_MEDIA (IG's own DM-media save action) so that,
-                                // if our wired tap ever misses, IG's dispatcher still routes the
-                                // tap to the DM-media download instead of doing nothing. The wired
-                                // tap below is the real path: it replaces the row's click listener
-                                // (same as the voice row) and saves via downloadDmMedia.
-                                Object row = buildRow(ctor, template, c, viewOnceLabel(), "instagram_download_outline_24", "SAVE_MEDIA");
-                                if (row != null) {
-                                    copy.add(row);
-                                    final Object fMsg = msg;
-                                    wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, resolveViewOnceMessage(fMsg)));
-                                } else {
-                                    ModuleLog.line(TAG + "view-once: buildRow returned null (no row added to arg list)");
-                                }
-                            }
+                            // v11 (InstaEclipse whole copy): NO dedicated "Download view
+                            // once" row is added here any more. A permanent-converted
+                            // view-once gets IG's own native Save row from the factory
+                            // itself, and its tap is intercepted in the dispatcher
+                            // below (enableDmMediaDownload + SAVE_MEDIA).
                             if (copy.size() > list.size()) param.args[i] = copy;
                             return;
                         }
                     }
 
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) { io.github.somilkhan.instaeclipse2.utils.core.JitGuard.tick(param.method);
-                        // v4 second path: the beforeHook replaces the factory's input list,
-                        // but nothing proves the factory renders that list on IG 457/458 —
-                        // A00 takes the message id and session and may build/filter the
-                        // displayed actions itself. So when the beforeHook decided this menu
-                        // was visual, append the row straight to the returned ViewModel's
-                        // own action list as well. Also capture the message from the
-                        // ViewModel itself: its fields may hold the message object that
-                        // neither the factory arguments nor the lookup cache carried.
-                        if (!FeatureFlags.enableViewOnceDownload) return;
-                        Object vmObj = param.getResult();
-                        if (vmObj == null) return;
-                        if (messageClass != null) {
-                            Object vmMsg = findMessageField(vmObj, messageClass);
-                            if (vmMsg != null) {
-                                pendingViewOnceMessage = vmMsg;
-                                pendingViewOnceMessageAt = System.currentTimeMillis();
-                            }
-                        }
-                        List<ActionList> lists = findActionLists(vmObj, data);
-                        boolean present = false;
-                        ActionList target = null;
-                        boolean visual = false;
-                        for (ActionList al : lists) {
-                            if (target == null) target = al;
-                            for (Object r : al.list) if (rowHasLabel(r, viewOnceLabel())) { present = true; break; }
-                            if (hasRow(al.list, "REPORT_BUG_FOR_VISUAL_MEDIA")) { target = al; visual = true; }
-                        }
-                        ModuleLog.line(TAG + "afterMenu: lists=" + lists.size() + " rowPresent=" + present + " visual=" + visual + " flag=" + lastMenuShowViewOnce + " vmMessage=" + (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000));
-                        // v7 (ChatGPT fix #2): do not trust the beforeHook flag alone — if it
-                        // returned early (no target list / no candidate), this afterHook used
-                        // to give up too, so the second row path was never an independent
-                        // fallback. Re-evaluate the visual signal from THIS ViewModel's own
-                        // lists: IG's own visual row proves this menu is for a raven message.
-                        if (!shouldAppendViewOnceRow(lastMenuShowViewOnce, lastVisualMenuAt, System.currentTimeMillis(), visual, present, target != null)) return;
-                        Object template = target.list.get(0);
-                        for (Object r : target.list) {
-                            String an = actionName(r);
-                            if ("FORWARD".equals(an) || "REPLY".equals(an) || "PIN".equals(an) || "UNPIN".equals(an)) { template = r; break; }
-                        }
-                        Context c = param.args[0] instanceof Context cc ? cc : null;
-                        Object row = buildRow(ctor, template, c, viewOnceLabel(), "instagram_download_outline_24", "SAVE_MEDIA");
-                        if (row == null) {
-                            ModuleLog.line(TAG + "afterMenu: buildRow returned null (no row appended to ViewModel)");
-                            return;
-                        }
-                        boolean added = false;
-                        try {
-                            added = target.list.add(row);
-                        } catch (Throwable t) {
-                            // The ViewModel's list may be immutable: swap in a mutable copy.
-                            try {
-                                List<Object> copy = new ArrayList<>(target.list);
-                                copy.add(row);
-                                target.field.set(vmObj, copy);
-                                added = true;
-                            } catch (Throwable t2) {
-                                ModuleLog.line(TAG + "afterMenu: could not append row: " + t2);
-                            }
-                        }
-                        if (added) {
-                            wireRowWhenShown(viewOnceLabel(), act -> downloadViewOnce(act, resolveViewOnceMessage(null)));
-                            ModuleLog.line(TAG + "afterMenu: row appended to ViewModel list");
-                        }
-                    }
                 });
                 factories++;
             }
@@ -397,28 +279,13 @@ public class VoiceMessageDownloadHook {
                                 else if (a instanceof Activity act) sctx = act;
                             }
                             if (media != null && sctx != null) {
+                                // v11 (InstaEclipse whole copy): this IS the view-once
+                                // save. A permanent-converted raven reaches here as
+                                // IG's native Save tap, with the message object in
+                                // the dispatch args — no lookup cache, no resolver.
+                                try { android.util.Log.i("Eclipse2", "VoiceDL dispatch: SAVE_MEDIA intercepted, downloading"); } catch (Throwable ignored) {}
                                 param.setResult(null);
                                 downloadDmMedia(sctx, media);
-                                return;
-                            }
-                        }
-                        // View-once fallback: if our wired row tap missed (row never found on
-                        // screen), IG's SAVE_MEDIA dispatch still reaches here. Only for raven
-                        // messages, so normal photos keep needing enableDmMediaDownload. The
-                        // timestamp guard stops a double save when both tap paths fire.
-                        if (FeatureFlags.enableViewOnceDownload && hasAction(param.args, "SAVE_MEDIA")
-                                && System.currentTimeMillis() - lastViewOnceDownloadAt > 1500) {
-                            Object msgObj = null;
-                            Context sctx = null;
-                            for (Object a : param.args) {
-                                if (a != null && messageClass != null && messageClass.isInstance(a)) msgObj = a;
-                                else if (a instanceof Activity act) sctx = act;
-                            }
-                            if (msgObj != null && sctx != null
-                                    && ViewOnceMediaResolver.isVisualMessage(msgObj,
-                                            io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)
-                                    && downloadViewOnce(sctx, msgObj)) {
-                                param.setResult(null);
                                 return;
                             }
                         }
@@ -591,20 +458,6 @@ public class VoiceMessageDownloadHook {
 
     private static volatile long lastTranslateAt;
 
-    /**
-     * v7 (ChatGPT fix #2): whether the afterHook should append the "Download view
-     * once" row to the returned ViewModel's action list. The beforeHook's decision
-     * (fresh: within 5 s) is one way in; a visual row in THIS ViewModel's own lists
-     * is an independent second way in, so a beforeHook early return no longer kills
-     * the fallback. Never appends twice, and never without a target list.
-     */
-    static boolean shouldAppendViewOnceRow(boolean beforeHookDecision, long beforeHookAtMs, long nowMs,
-                                           boolean visualRowInViewModel, boolean rowAlreadyPresent, boolean hasTargetList) {
-        if (rowAlreadyPresent || !hasTargetList) return false;
-        if (beforeHookDecision && nowMs - beforeHookAtMs <= 5000) return true;
-        return visualRowInViewModel;
-    }
-
     /** Arg types (+ list sizes) for the logcat menu-factory line — never values. */
     private static String describeFactoryArgs(Object[] args) {
         if (args == null) return "null";
@@ -709,87 +562,6 @@ public class VoiceMessageDownloadHook {
         String name = FeedVideoDownloadHook.buildFilename(user, "voice", id, true).replace(".mp4", ".m4a");
         FeedVideoDownloadHook.downloadAudio(ctx, url, name, user);
     }
-
-    private static String viewOnceLabel() {
-        Context c = io.github.somilkhan.instaeclipse2.compat.AndroidAppHelper.currentApplication();
-        return c != null ? I18n.t(c, R.string.ig_view_once_download_row) : "Download view once";
-    }
-
-    private static volatile long lastViewOnceDownloadAt;
-
-    /**
-     * Saves a view-once / view-twice DM photo or video. Returns true when a download was
-     * started. The URL is resolved here, at tap time — never at menu time.
-     * v9 STRICT gate: only the Media the resolver PROVES is ephemeral (view_mode
-     * once/replayable tied to that Media, or an id the permanent-view hook recorded
-     * as originally ephemeral) is saved. The old (b) "any Media in the message
-     * graph" and (c) "raw CDN URLs from the graph" fallbacks are deleted: with
-     * "Unlock View-Once/Twice" on, the resolver still verifies via ORIGINAL_BY_KEY,
-     * so no fallback is needed — and both fallbacks are how a normal DM video or a
-     * feed reel in the same graph got downloaded as if it were a view-once. If no
-     * verified media is found, a short "No view-once media found" toast is shown
-     * and NOTHING is saved. Every step is also logged to adb logcat (Log.i) so a
-     * tap that saves nothing on-device can be told apart from a tap that never ran.
-     */
-    private static boolean downloadViewOnce(Context ctx, Object msg) {
-        if (System.currentTimeMillis() - lastViewOnceDownloadAt < 1500) return false; // both tap paths fired
-        lastViewOnceDownloadAt = System.currentTimeMillis();
-        // v4: the row is shown even when no message was captured at menu time, so
-        // resolve it here from the ViewModel capture or the lookup cache.
-        msg = resolveViewOnceMessage(msg);
-        if (msg == null) {
-            ModuleLog.line(TAG + "view-once: tap with no message (ViewModel + lookup empty)");
-            try { android.util.Log.i("Eclipse2", "VoiceDL tap: no message resolved"); } catch (Throwable ignored) {}
-            toastViewOnceNone(ctx);
-            return false;
-        }
-        Object media = ViewOnceMediaResolver.findViewOnceMedia(msg,
-                io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY);
-        if (media == null) {
-            // v9: not a verified view-once message (normal DM video, reel, story,
-            // or an unresolvable message). Save nothing — never fall back to any
-            // Media or any CDN URL in the graph.
-            ModuleLog.line(TAG + "view-once: tap on non-verified message, saving nothing");
-            try { android.util.Log.i("Eclipse2", "VoiceDL tap: message not a verified view-once, skipped"); } catch (Throwable ignored) {}
-            toastViewOnceNone(ctx);
-            return false;
-        }
-        // v5: auto-save-on-open may already have saved this exact media — do not
-        // download it a second time when the user later taps the long-press row.
-        if (media != null && ViewOnceAutoSaveHook.isAlreadySaved(media)) {
-            ModuleLog.line(TAG + "view-once: already auto-saved on open, skipping re-download");
-            Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-            if (c != null) {
-                final Context host = c;
-                FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
-                        I18n.t(host, R.string.ig_toast_photo_saved), android.widget.Toast.LENGTH_SHORT).show());
-            }
-            return true;
-        }
-        List<String> urls = FeedVideoDownloadHook.extractAllUrlsFromMedia(ctx, media);
-        if (urls.isEmpty()) {
-            ModuleLog.line(TAG + "view-once: verified media has no URLs");
-            try { android.util.Log.i("Eclipse2", "VoiceDL tap: verified media, no URLs"); } catch (Throwable ignored) {}
-            toastViewOnceNone(ctx);
-            return false;
-        }
-        ModuleLog.line(TAG + "view-once: saving " + media.getClass().getName());
-        try { android.util.Log.i("Eclipse2", "VoiceDL tap: saving verified view-once, urls=" + urls.size()); } catch (Throwable ignored) {}
-        if (ctx == null) ctx = io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-        if (ctx == null) return false;
-        downloadDmMedia(ctx, media);
-        return true;
-    }
-
-    /** Short "No view-once media found" toast for a tap that saves nothing. */
-    private static void toastViewOnceNone(Context ctx) {
-        Context c = ctx != null ? ctx : io.github.somilkhan.instaeclipse2.mods.ui.UIHookManager.getCurrentActivity();
-        if (c == null) return;
-        final Context host = c;
-        FeedVideoDownloadHook.mainHandler.post(() -> io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(host,
-                I18n.t(host, R.string.ig_view_once_save_none), android.widget.Toast.LENGTH_SHORT).show());
-    }
-
 
     private static final java.util.regex.Pattern URL_SIZE = java.util.regex.Pattern.compile("[-.]w(\\d{2,5})h(\\d{2,5})");
 
@@ -918,19 +690,6 @@ public class VoiceMessageDownloadHook {
         return System.currentTimeMillis() - lastMessageAt < 15000 ? lastMessage : null;
     }
 
-    /** The last message the ": null_direct_message" lookup returned (v5 auto-save). */
-    static Object lastLookedUpMessage() {
-        return recentMessage();
-    }
-
-    /** The long-pressed message at tap time: the row's captured message first, then the
-     * message the ViewModel itself carried (afterHook), then the lookup cache. */
-    static Object resolveViewOnceMessage(Object preferred) {
-        if (preferred != null) return preferred;
-        if (pendingViewOnceMessage != null && System.currentTimeMillis() - pendingViewOnceMessageAt < 15000) return pendingViewOnceMessage;
-        return recentMessage();
-    }
-
     /** A List field on an object, with the field that holds it (so an immutable list can
      * be swapped for a mutable copy carrying the new row). */
     static final class ActionList {
@@ -1024,25 +783,13 @@ public class VoiceMessageDownloadHook {
 
     /**
      * The long-pressed message straight from the menu factory's arguments, when it carries
-     * one. The ": null_direct_message" lookup hook is not the only way IG reaches this menu:
-     * a visual message can be long-pressed without that lookup firing, in which case
-     * {@link #recentMessage()} is null/stale and the view-once row never appears. Prefer an
-     * argument whose class is the looked-up message class; when the lookup never resolved
-     * (messageClass null) accept any argument that scans as a visual message instead.
+     * one (an argument whose class is the looked-up message class). Used for the
+     * voice / translate rows only — v11 has no view-once row any more.
      */
     private static Object messageFromArgs(Object[] args) {
         if (args == null) return null;
         for (Object a : args) {
             if (a != null && messageClass != null && messageClass.isInstance(a)) return a;
-        }
-        if (messageClass != null) return null;
-        for (Object a : args) {
-            if (a == null || a instanceof Context || a instanceof String || a instanceof List<?>
-                    || a instanceof Number || a instanceof Boolean || a.getClass().isEnum()) continue;
-            try {
-                if (ViewOnceMediaResolver.isVisualMessage(a,
-                        io.github.somilkhan.instaeclipse2.mods.ghost.GhostPermanentViewHook.ORIGINAL_BY_KEY)) return a;
-            } catch (Throwable ignored) {}
         }
         return null;
     }

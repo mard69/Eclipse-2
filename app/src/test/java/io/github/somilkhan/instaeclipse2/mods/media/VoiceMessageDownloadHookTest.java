@@ -15,9 +15,12 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * v4 helpers in {@link VoiceMessageDownloadHook}: finding the action lists and the
- * message on a built MessageActionsViewModel, and recognising our own row by label.
- * Plain JUnit with fake model classes (no Instagram classes needed).
+ * Helpers in {@link VoiceMessageDownloadHook}: finding the action lists and the
+ * message on a built MessageActionsViewModel, recognising rows by label, and
+ * the action-name enum comparison (v7 fix). Plain JUnit with fake model
+ * classes (no Instagram classes needed). v11 deleted the view-once row
+ * helpers ({@code shouldAppendViewOnceRow}, {@code resolveViewOnceMessage})
+ * with the whole v1–v10 technique, so their tests are gone too.
  */
 public class VoiceMessageDownloadHookTest {
 
@@ -99,12 +102,6 @@ public class VoiceMessageDownloadHookTest {
         assertFalse(VoiceMessageDownloadHook.rowHasLabel(null, "Download view once"));
     }
 
-    @Test
-    public void resolvePrefersGivenMessage() {
-        FakeMessage m = new FakeMessage();
-        assertSame(m, VoiceMessageDownloadHook.resolveViewOnceMessage(m));
-    }
-
     /** Stand-in for IG's long-press action enum — SAVE_MEDIA carries a class body,
      *  exactly like the real enum constants do, so getClass() returns an anonymous
      *  subclass while getDeclaringClass() returns this enum class. */
@@ -145,6 +142,20 @@ public class VoiceMessageDownloadHookTest {
     }
 
     @Test
+    public void hasActionMatchesSaveMediaByName() throws Exception {
+        // v11: the view-once save IS the SAVE_MEDIA interception — the
+        // dispatcher branch fires only when an arg enum is named SAVE_MEDIA.
+        // hasAction is private; reach it by reflection like actionName below.
+        Method hasAction = VoiceMessageDownloadHook.class.getDeclaredMethod("hasAction", Object[].class, String.class);
+        hasAction.setAccessible(true);
+        Object[] saveArgs = new Object[]{FakeAction.SAVE_MEDIA, "x"};
+        assertTrue((Boolean) hasAction.invoke(null, saveArgs, "SAVE_MEDIA"));
+        assertFalse((Boolean) hasAction.invoke(null, saveArgs, "REPLY"));
+        assertFalse((Boolean) hasAction.invoke(null, new Object[]{FakeAction.REPLY}, "SAVE_MEDIA"));
+        assertFalse((Boolean) hasAction.invoke(null, new Object[]{}, "SAVE_MEDIA"));
+    }
+
+    @Test
     public void actionNameFindsClassBodyEnumConstant() throws Exception {
         // v7 (ChatGPT fix #1): SAVE_MEDIA has a class body, so getClass() is an
         // anonymous subclass — the old getClass() comparison made actionName()
@@ -161,8 +172,7 @@ public class VoiceMessageDownloadHookTest {
             assertEquals("REPORT_BUG_FOR_VISUAL_MEDIA",
                     actionName.invoke(null, new FakeEnumRow(FakeAction.REPORT_BUG_FOR_VISUAL_MEDIA, "Report a Visual Message bug [FB Only]")));
             assertEquals("REPLY", actionName.invoke(null, new FakeEnumRow(FakeAction.REPLY, "Reply")));
-            // The visual row is recognisable through hasRow() too — this is the
-            // check the beforeHook uses to decide the menu is for a raven message.
+            // hasRow() still recognises the visual row by action name.
             assertTrue(VoiceMessageDownloadHook.listHasData(
                     new ArrayList<>(List.of(new FakeEnumRow(FakeAction.REPORT_BUG_FOR_VISUAL_MEDIA, "Report"))),
                     FakeEnumRow.class));
@@ -171,33 +181,4 @@ public class VoiceMessageDownloadHookTest {
         }
     }
 
-    @Test
-    public void shouldAppendViewOnceRowFreshFlag() {
-        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, false, false, true));
-        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 6000, false, false, true)); // exactly 5 s
-    }
-
-    @Test
-    public void shouldAppendViewOnceRowStaleFlagWithoutVisual() {
-        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 7000, false, false, true));
-    }
-
-    @Test
-    public void shouldAppendViewOnceRowVisualRowIsIndependentFallback() {
-        // v7 (ChatGPT fix #2): the beforeHook flag is false (it returned early),
-        // but THIS ViewModel's own lists contain IG's visual row — append anyway.
-        assertTrue(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, true, false, true));
-    }
-
-    @Test
-    public void shouldAppendViewOnceRowNoVisualNoFlag() {
-        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, false, false, true));
-    }
-
-    @Test
-    public void shouldAppendViewOnceRowNeverDuplicatesOrWithoutTarget() {
-        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, true, true, true));
-        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(true, 1000, 2000, true, false, false));
-        assertFalse(VoiceMessageDownloadHook.shouldAppendViewOnceRow(false, 0, 2000, true, true, true));
-    }
 }

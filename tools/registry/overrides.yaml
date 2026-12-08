@@ -21,17 +21,10 @@ infrastructure:
 
 # Hook classes that belong to a feature but neither read its flag nor report its tracker id.
 extra_hooks:
-  ViewOnceAutoSave:
-    - class: GhostViewOnceHook
-      reason: Seen-reporter hook whose afterHook runs ViewOnceAutoSaveHook.onSeenReporter; auto-save has no hook of its own in the minimal build
-      evidence: Module.java skip("GhostViewOnceHook"); GhostViewOnceHook calls ViewOnceAutoSaveHook.onSeenReporter
+  DmMediaDownload:
     - class: FeedVideoDownloadHook
-      reason: Downloader helpers (extractAllUrlsFromMedia, downloadAndSave) used by the view-once save paths; its own install is never called in the minimal build
-      evidence: referenced from VoiceMessageDownloadHook and ViewOnceAutoSaveHook
-  ViewOnceDownload:
-    - class: GhostPermanentViewHook
-      reason: Provides ORIGINAL_BY_KEY used by ViewOnceMediaResolver; its install is never called in the minimal build (permanentViewMode is never loaded)
-      evidence: referenced from ViewOnceMediaResolver
+      reason: Downloader helpers (extractAllUrlsFromMedia, downloadAndSave, largestImage) used by the SAVE_MEDIA interception in VoiceMessageDownloadHook; its own install is never called in the minimal build
+      evidence: referenced from VoiceMessageDownloadHook
     - class: ForceReelQualityHook
       reason: Helper used by FeedVideoDownloadHook to read full-resolution media (heightOf/RAW); its own install is never called in the minimal build
       evidence: referenced from FeedVideoDownloadHook

@@ -1329,15 +1329,19 @@ public class FeaturesFragment extends Fragment {
     }
 
     private List<Object> buildMessagesDefs() {
-        // Eclipse 2 Minimal (v8): Messages holds Hide Notes + the screenshot
-        // bypass (restored — v7 deleted it and screenshots stopped working).
+        // Eclipse 2 Minimal (v11): Messages holds Hide Notes + the screenshot
+        // bypass (restored in v8) + the InstaEclipse ghost switches the
+        // view-once system needs: "Hide View Once Opened" (seen-report
+        // suppression) and "Keep Disappearing Messages" (ephemeral keep).
         List<Object> defs = new ArrayList<>();
 
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
                 createSwitch(R.drawable.ic_ui_block, "#5E5CE6", getString(R.string.ig_dialog_distraction_hide_notes_tray), "hideNotesTray"),
                 createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_bypass_screenshot), "isGhostScreenshot"),
-                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_allow_screenshots_dms), "allowScreenshots")
+                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_allow_screenshots_dms), "allowScreenshots"),
+                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_hide_view_once), "isGhostViewOnce"),
+                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_keep_disappearing), "keepEphemeralMessages")
         ));
 
         return defs;
@@ -1836,13 +1840,14 @@ public class FeaturesFragment extends Fragment {
     private List<Object> buildDownloaderDefs() {
         List<Object> defs = new ArrayList<>();
 
-        // Eclipse 2 Minimal (v8): the view-once save switches remain, plus the
-        // permanent save ("Unlock View-Once/Twice") — one switch that keeps the
-        // photo in the chat AND saves the full file (see ViewOnceAutoSaveHook).
+        // Eclipse 2 Minimal (v11, InstaEclipse whole copy): the view-once save
+        // is IG's native Save row on a permanent-converted message, so the two
+        // switches it needs are "Download DM Photos & Videos" (the SAVE_MEDIA
+        // interception that writes the file) and "Unlock View-Once/Twice"
+        // (the view_mode rewrite). Both OFF by default.
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once), "enableViewOnceDownload"),
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_view_once_auto), "enableViewOnceAutoSave"),
+                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_dm_media), "enableDmMediaDownload"),
                 createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_permanent_view_once), "permanentViewMode")
         ));
 

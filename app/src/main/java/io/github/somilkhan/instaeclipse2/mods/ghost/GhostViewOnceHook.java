@@ -106,18 +106,14 @@ public class GhostViewOnceHook {
                     StringBuilder sb = new StringBuilder();
                     if (param.args != null) for (Object a : param.args) sb.append(a == null ? "null" : a.getClass().getSimpleName()).append(',');
                     android.util.Log.i("Eclipse2", "Ghost afterHook reached ghost=" + FeatureFlags.isGhostViewOnce
-                            + " autoSave=" + FeatureFlags.enableViewOnceAutoSave
                             + " permanent=" + FeatureFlags.permanentViewMode + " args=[" + sb + "]");
                 } catch (Throwable ignored) {}
-                // v6: auto-save on open is triggered HERE, in this same callback — not
-                // from a second hook on the same method. A single callback's afterHook
-                // always runs in XposedBridge.invoke() even when its own beforeHook
-                // called setResult(null); a separate hook registered after this one
-                // never runs at all in that case, because this intercept never calls
-                // chain.proceed() — which is exactly why v5's auto-save did nothing
-                // on-device when "Hide View Once Opened" was on, while the
-                // screenshot bypass (a different method) kept working.
-                io.github.somilkhan.instaeclipse2.mods.media.ViewOnceAutoSaveHook.onSeenReporter(param.args);
+                // v11 (InstaEclipse whole copy): the seen reporter does ONLY the
+                // suppression above. There is no auto-save trigger here any more —
+                // the v5–v10 auto-save (ViewOnceAutoSaveHook, deleted in v11) lived
+                // in this callback and is gone with it. Saving is now IG's native
+                // Save row on the permanent-converted message, intercepted in the
+                // action dispatcher (VoiceMessageDownloadHook).
             }
         };
     }

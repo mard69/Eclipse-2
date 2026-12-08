@@ -436,13 +436,13 @@ public class DialogUtils {
         // Rows whose screen has a feature added in this release carry the "New" pill.
         mainLayout.addView(sectionHeader(context, I18n.t(context, R.string.cat_group_messages)));
         LinearLayout messages = createGroupCard(context);
-        messages.addView(createMenuRow(context, R.drawable.ic_chat, I18n.t(context, R.string.menu_messages), A_PRIVACY, () -> showMessagesOptions(context), onCount(context, "hideNotesTray", "isGhostScreenshot", "allowScreenshots"), "messages"));
+        messages.addView(createMenuRow(context, R.drawable.ic_chat, I18n.t(context, R.string.menu_messages), A_PRIVACY, () -> showMessagesOptions(context), onCount(context, "hideNotesTray", "isGhostScreenshot", "allowScreenshots", "isGhostViewOnce", "keepEphemeralMessages"), "messages"));
         mainLayout.addView(messages);
 
 
         mainLayout.addView(sectionHeader(context, I18n.t(context, R.string.feat_group_media)));
         LinearLayout media = createGroupCard(context);
-        media.addView(createMenuRow(context, R.drawable.ic_download, I18n.t(context, R.string.ig_dialog_menu_downloader), A_MEDIA, () -> showDownloaderOptions(context), onCount(context, "enableViewOnceDownload", "enableViewOnceAutoSave", "permanentViewMode", "offerAudioDownload", "downloaderUsernameFolder", "downloaderAddTimestamp"), "downloader"));
+        media.addView(createMenuRow(context, R.drawable.ic_download, I18n.t(context, R.string.ig_dialog_menu_downloader), A_MEDIA, () -> showDownloaderOptions(context), onCount(context, "enableDmMediaDownload", "permanentViewMode", "offerAudioDownload", "downloaderUsernameFolder", "downloaderAddTimestamp"), "downloader"));
         mainLayout.addView(media);
 
         mainLayout.addView(sectionHeader(context, I18n.t(context, R.string.cat_group_personal)));
@@ -1303,13 +1303,17 @@ public class DialogUtils {
 
     /** DM extras: keep disappearing/unsent messages, edit history, chat tools, inbox cleanup. */
     private static void showMessagesOptions(Context context) {
-        // Eclipse 2 Minimal (v8): Messages holds Hide Notes + the screenshot
-        // bypass (restored — v7 deleted it and screenshots stopped working).
+        // Eclipse 2 Minimal (v11): Messages holds Hide Notes + the screenshot
+        // bypass (restored in v8) + the InstaEclipse ghost switches the
+        // view-once system needs: "Hide View Once Opened" and "Keep
+        // Disappearing Messages".
         LinearLayout layout = createSwitchLayout(context);
         layout.addView(cardOf(context,
                 flagSwitch(context, R.drawable.ic_block, "#5E5CE6", R.string.ig_dialog_distraction_hide_notes_tray, "hideNotesTray"),
                 flagSwitch(context, R.drawable.ic_camera, "#5E5CE6", R.string.ig_dialog_ghost_bypass_screenshot, "isGhostScreenshot"),
-                flagSwitch(context, R.drawable.ic_camera, "#5E5CE6", R.string.ig_dialog_ghost_allow_screenshots_dms, "allowScreenshots")));
+                flagSwitch(context, R.drawable.ic_camera, "#5E5CE6", R.string.ig_dialog_ghost_allow_screenshots_dms, "allowScreenshots"),
+                flagSwitch(context, R.drawable.ic_eye, "#5E5CE6", R.string.ig_dialog_ghost_hide_view_once, "isGhostViewOnce"),
+                flagSwitch(context, R.drawable.ic_eye, "#5E5CE6", R.string.ig_dialog_ghost_keep_disappearing, "keepEphemeralMessages")));
         showSectionDialog(context, I18n.t(context, R.string.menu_messages), layout, () -> {});
     }
 
@@ -1890,14 +1894,15 @@ public class DialogUtils {
         layout.addView(createInfoSection(context, "", I18n.t(context, R.string.ie_download_quality_hint)));
 
 
-        // Eclipse 2 Minimal (v8): the view-once save switches remain, plus the
-        // permanent save ("Unlock View-Once/Twice") — one switch that keeps the
-        // photo in the chat AND saves the full file (see ViewOnceAutoSaveHook).
+        // Eclipse 2 Minimal (v11, InstaEclipse whole copy): the view-once save
+        // is IG's native Save row on a permanent-converted message — the two
+        // switches it needs are "Download DM Photos & Videos" (the SAVE_MEDIA
+        // interception) and "Unlock View-Once/Twice" (the view_mode rewrite).
         layout.addView(createDivider(context));
         layout.addView(cardOf(context,
-                // View-once (#266) — long-press a view-once DM bubble to save its photo/video.
-                flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_view_once, "enableViewOnceDownload"),
-                flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_view_once_auto, "enableViewOnceAutoSave"),
+                // View-once, InstaEclipse-style — long-press a view-once DM bubble,
+                // tap IG's own Save row; the module intercepts the tap and downloads.
+                flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_dm_media, "enableDmMediaDownload"),
                 flagSwitch(context, R.drawable.ic_eye, "#5E5CE6", R.string.ig_dialog_ghost_permanent_view_once, "permanentViewMode"),
                 flagSwitch(context, R.drawable.ic_download, "#FF9F0A", R.string.ig_dialog_downloader_offer_audio, "offerAudioDownload")));
 

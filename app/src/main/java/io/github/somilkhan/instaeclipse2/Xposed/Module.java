@@ -250,8 +250,9 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     // Settings changed in the companion while Instagram wasn't running.
                     io.github.somilkhan.instaeclipse2.utils.core.CompanionSync.pull(context);
                     SettingsManager.loadAllFlags(context);
-                    ModuleLog.line("(InstaEclipse) flags snapshot: viewOnce=" + FeatureFlags.enableViewOnceDownload
-                            + ", viewOnceAuto=" + FeatureFlags.enableViewOnceAutoSave
+                    ModuleLog.line("(InstaEclipse) flags snapshot: dmMedia=" + FeatureFlags.enableDmMediaDownload
+                            + ", keepEphemeral=" + FeatureFlags.keepEphemeralMessages
+                            + ", ghostViewOnce=" + FeatureFlags.isGhostViewOnce
                             + ", permanent=" + FeatureFlags.permanentViewMode
                             + ", screenshot=" + FeatureFlags.isGhostScreenshot
                             + "/" + FeatureFlags.allowScreenshots
@@ -317,12 +318,11 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     final Runnable earlyHooks = () -> {
                     if (!earlyDone.compareAndSet(false, true)) return;
                     long earlyStart = android.os.SystemClock.elapsedRealtime();
-                    // Eclipse 2 Minimal (v8): screenshot bypass restored (v7 deleted it),
-                    // plus the seen-reporter hook auto-save lives in.
-                    // GhostViewOnceHook is the seen-reporter hook auto-save lives in:
-                    // its afterHook always runs, so ViewOnceAutoSaveHook.onSeenReporter
-                    // fires even though "Hide View Once Opened" itself was removed
-                    // (its flag is never loaded, so the hook never suppresses the report).
+                    // Eclipse 2 Minimal (v11, InstaEclipse whole copy): screenshot
+                    // bypass restored (v7 deleted it). GhostViewOnceHook is the
+                    // seen-reporter hook: it only suppresses the "opened" report
+                    // when "Hide View Once Opened" is on — there is no auto-save
+                    // trigger in its callback any more (v11 deleted it).
                     // Screenshot detection (X.07WF.GKZ on IG 457) and FLAG_SECURE
                     // stripping are early hooks too: they must be in place before
                     // Instagram creates its first Activity / viewer window.
@@ -352,8 +352,9 @@ public class Module extends io.github.libxposed.api.XposedModule {
                     };;
                     final Runnable installFeatureHooks = () -> {
                     earlyHooks.run();
-                    ModuleLog.line("(InstaEclipse) minimal install begin flags=viewOnce:"
-                            + FeatureFlags.enableViewOnceDownload + ",auto=" + FeatureFlags.enableViewOnceAutoSave
+                    ModuleLog.line("(InstaEclipse) minimal install begin flags=dmMedia:"
+                            + FeatureFlags.enableDmMediaDownload + ",keepEphemeral=" + FeatureFlags.keepEphemeralMessages
+                            + ",ghostViewOnce=" + FeatureFlags.isGhostViewOnce
                             + ",permanent=" + FeatureFlags.permanentViewMode
                             + ",screenshot=" + FeatureFlags.isGhostScreenshot + "/" + FeatureFlags.allowScreenshots
                             + ",theme=" + FeatureFlags.customThemeEnabled
@@ -376,23 +377,50 @@ public class Module extends io.github.libxposed.api.XposedModule {
                         ModuleLog.line("(InstaEclipse | HideNotes): ❌ Failed to hook");
                     }
 
-                    // View-once save: long-press row + SAVE_MEDIA dispatcher. Its
-                    // voice / translate / bulk / DM-media rows stay off because
-                    // those flags are never loaded (always false) in the minimal build.
+                    // View-once save (v11, InstaEclipse whole copy): NO dedicated
+                    // long-press row any more — the native Save row on the
+                    // permanent-converted message, intercepted in the SAVE_MEDIA
+                    // dispatcher below. Its voice / translate / bulk rows stay off
+                    // because those flags are never loaded (always false) in the
+                    // minimal build.
                     try {
                         if (!skip("VoiceMessageDownloadHook")) new io.github.somilkhan.instaeclipse2.mods.media.VoiceMessageDownloadHook().install(dexKitBridge, hostClassLoader);
                     } catch (Throwable ignored) {
                         ModuleLog.line("(InstaEclipse | VoiceDL): ❌ Failed to hook");
                     }
 
-                    // Permanent save (v8): view-once/twice → permanent (view_mode
-                    // rewrite). The hook itself is gated on permanentViewMode, so
-                    // with the switch off it installs but never rewrites anything.
+                    // Ephemeral keep (v11, InstaEclipse whole copy): blocks the
+                    // vanish-delete, the mark_ephemeral_item_ranges_viewed server
+                    // ping and zeroes future expiry timestamps. Gated on
+                    // keepEphemeralMessages. Installed before the permanent-view
+                    // rewrite, like InstaEclipse (ephemeral ~825, permanent ~832).
+                    try {
+                        if (!skip("GhostEphemeralKeepHook")) new io.github.somilkhan.instaeclipse2.mods.ghost.GhostEphemeralKeepHook().install(dexKitBridge, lpparam.classLoader);
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(InstaEclipse | EphemeralKeep): ❌ Failed to hook");
+                    }
+
+                    // Permanent view (v8/v11): view-once/twice → permanent (view_mode
+                    // rewrite to the literal string "permanent", exactly like
+                    // InstaEclipse). The hook itself is gated on permanentViewMode,
+                    // so with the switch off it installs but never rewrites anything.
                     // Installed here, after IgModels.ensure, like v6 did.
                     try {
                         if (!skip("GhostPermanentViewHook")) new GhostPermanentViewHook().install(dexKitBridge, lpparam.classLoader);
                     } catch (Throwable ignored) {
                         ModuleLog.line("(InstaEclipse | ViewOnceMedia): ❌ Failed to hook");
+                    }
+
+                    // View-once badge (v11, InstaEclipse whole copy): swaps
+                    // "permanent" back to the original once/replayable in the UI
+                    // props constructor, so the chat still shows the view-once
+                    // badge while the model underneath is permanent. Gated on
+                    // permanentViewMode; installed after the permanent hook, like
+                    // InstaEclipse (badge ~839).
+                    try {
+                        if (!skip("ViewOnceBadgeHook")) new io.github.somilkhan.instaeclipse2.mods.ghost.ViewOnceBadgeHook().install(dexKitBridge, lpparam.classLoader);
+                    } catch (Throwable ignored) {
+                        ModuleLog.line("(InstaEclipse | VOBadge): ❌ Failed to hook");
                     }
 
                     // Crash guard: drop tasks rejected by already-shut-down executors

@@ -5,24 +5,30 @@ import io.github.somilkhan.instaeclipse2.R;
 public class FeatureManager {
 
     public static void refreshFeatureStatus() {
-        // Eclipse 2 Minimal (v7): only the features the user keeps are registered.
-        // Everything else was removed: its hook is never installed, its switch is
-        // gone from both settings UIs, and its flag is never loaded from prefs,
-        // so a removed feature cannot turn itself back on.
-        // GhostViewOnceHook is an invisible dependency of auto-save (auto-save
-        // lives inside its seen-reporter callback) — it is installed from
-        // Module.java but has no user-facing switch and is not a registered
-        // feature here.
-        if (FeatureFlags.enableViewOnceDownload) {
-            FeatureStatusTracker.setEnabled("ViewOnceDownload", R.string.ig_feat_view_once_download);
+        // Eclipse 2 Minimal (v11, InstaEclipse whole copy): the v1–v10 view-once
+        // row / auto-save features are removed — their hooks are never installed,
+        // their switches are gone from both settings UIs, and their flags are
+        // never loaded from prefs, so a removed feature cannot turn itself back
+        // on. The InstaEclipse view-once system is registered instead: DM media
+        // download (the SAVE_MEDIA interception that writes the file), Keep
+        // Disappearing Messages (the ephemeral keep) and Hide View Once Opened
+        // (the seen-report suppression).
+        if (FeatureFlags.enableDmMediaDownload) {
+            FeatureStatusTracker.setEnabled("DmMediaDownload", R.string.ig_dialog_downloader_dm_media);
         } else {
-            FeatureStatusTracker.setDisabled("ViewOnceDownload");
+            FeatureStatusTracker.setDisabled("DmMediaDownload");
         }
 
-        if (FeatureFlags.enableViewOnceAutoSave) {
-            FeatureStatusTracker.setEnabled("ViewOnceAutoSave", R.string.ig_feat_view_once_auto_save);
+        if (FeatureFlags.keepEphemeralMessages) {
+            FeatureStatusTracker.setEnabled("KeepEphemeralMessages", R.string.ig_dialog_ghost_keep_disappearing);
         } else {
-            FeatureStatusTracker.setDisabled("ViewOnceAutoSave");
+            FeatureStatusTracker.setDisabled("KeepEphemeralMessages");
+        }
+
+        if (FeatureFlags.isGhostViewOnce) {
+            FeatureStatusTracker.setEnabled("GhostViewOnce", R.string.ig_dialog_ghost_hide_view_once);
+        } else {
+            FeatureStatusTracker.setDisabled("GhostViewOnce");
         }
 
         if (FeatureFlags.customThemeEnabled) {

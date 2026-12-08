@@ -125,8 +125,6 @@ public class SettingsManager {
         editor.putBoolean("offerAudioDownload", FeatureFlags.offerAudioDownload);
         editor.putBoolean("enableVoiceDownload", FeatureFlags.enableVoiceDownload);
         editor.putBoolean("enableDmMediaDownload", FeatureFlags.enableDmMediaDownload);
-        editor.putBoolean("enableViewOnceDownload", FeatureFlags.enableViewOnceDownload);
-        editor.putBoolean("enableViewOnceAutoSave", FeatureFlags.enableViewOnceAutoSave);
         editor.putBoolean("offerCopyImage", FeatureFlags.offerCopyImage);
         editor.putBoolean("offerMediaInfo", FeatureFlags.offerMediaInfo);
         editor.putBoolean("offerPlaybackSpeed", FeatureFlags.offerPlaybackSpeed);
@@ -305,13 +303,16 @@ public class SettingsManager {
             if (!hostProcess && prefs.getAll().isEmpty()) migrateLegacy(context, prefs);
         }
 
-        // Eclipse 2 Minimal (v7): only the kept features' prefs are loaded.
-        // Every other flag keeps its field default (false / "" / 0), so a removed
-        // feature can never turn itself back on from a stored pref. In particular
-        // isGhostViewOnce is never loaded (always false);
-        // GhostViewOnceHook still installs, because auto-save lives in its callback.
-        FeatureFlags.enableViewOnceDownload = prefs.getBoolean("enableViewOnceDownload", false);
-        FeatureFlags.enableViewOnceAutoSave = prefs.getBoolean("enableViewOnceAutoSave", false);
+        // Eclipse 2 Minimal (v11, InstaEclipse whole copy): load the flags the
+        // InstaEclipse view-once method needs — "Unlock View-Once/Twice" is loaded
+        // below, and here the DM-media download switch (SAVE_MEDIA interception),
+        // "Keep Disappearing Messages" (ephemeral keep) and "Hide View Once
+        // Opened" (seen-report suppression). All OFF by default. The removed
+        // v1–v10 view-once row / auto-save flags are never loaded, so a stale
+        // stored pref can never turn the deleted technique back on.
+        FeatureFlags.enableDmMediaDownload = prefs.getBoolean("enableDmMediaDownload", false);
+        FeatureFlags.keepEphemeralMessages = prefs.getBoolean("keepEphemeralMessages", false);
+        FeatureFlags.isGhostViewOnce = prefs.getBoolean("isGhostViewOnce", false);
         FeatureFlags.hideNotesTray = prefs.getBoolean("hideNotesTray", false);
         // v8 restored: screenshot bypass + permanent save. Both OFF by default
         // and never auto-enabled — the user turns them on himself.
