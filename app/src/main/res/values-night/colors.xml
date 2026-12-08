@@ -56,6 +56,9 @@
     <color name="ie_warn">#FF9F0A</color>
     <color name="ie_log_ok">#30D158</color>
     <color name="ie_log_warn">#FF9F0A</color>
+    <!-- Checked filter chip: a darker blue so its white text passes 4.5:1
+         (white on the #0A84FF accent is only 3.7:1). -->
+    <color name="ie_chip_checked_bg">#0066CC</color>
     <color name="ie_on_accent_tile">@color/ie_primary</color>
     <color name="ie_dialog_bg">#2C2C2E</color>
     <color name="ie_dialog_bg_blur">#2C2C2E</color>

@@ -568,9 +568,8 @@ public class FeaturesFragment extends Fragment {
                     String count = item.category != null ? item.subtitle : null;
                     itemHolder.tvCount.setVisibility(count != null ? View.VISIBLE : View.GONE);
                     itemHolder.tvCount.setText(count);
-                    itemHolder.tvCount.setTextColor(MaterialColors.getColor(itemHolder.itemView, item.subtitleActive
-                            ? androidx.appcompat.R.attr.colorPrimary
-                            : com.google.android.material.R.attr.colorOnSurfaceVariant));
+                    itemHolder.tvCount.setTextColor(MaterialColors.getColor(itemHolder.itemView,
+                            com.google.android.material.R.attr.colorOnSurfaceVariant));
                     rowSubtitle = desc;
                 } else if (item.description != null) {
                     rowSubtitle = rowSubtitle == null ? item.description : item.description + " · " + rowSubtitle;
@@ -583,9 +582,11 @@ public class FeaturesFragment extends Fragment {
                 if (rowSubtitle != null) {
                     itemHolder.tvSubtitle.setVisibility(View.VISIBLE);
                     itemHolder.tvSubtitle.setText(rowSubtitle);
-                    itemHolder.tvSubtitle.setTextColor(MaterialColors.getColor(itemHolder.itemView, item.subtitleActive && itemHolder.tvCount == null
-                            ? androidx.appcompat.R.attr.colorPrimary
-                            : com.google.android.material.R.attr.colorOnSurfaceVariant));
+                    // v12: subtitles are always secondary text, never the accent colour —
+                    // blue text on a card is below 4.5:1 in both themes. The accent
+                    // still shows on the row icon and the toggle.
+                    itemHolder.tvSubtitle.setTextColor(MaterialColors.getColor(itemHolder.itemView,
+                            com.google.android.material.R.attr.colorOnSurfaceVariant));
                 } else {
                     itemHolder.tvSubtitle.setVisibility(View.GONE);
                 }

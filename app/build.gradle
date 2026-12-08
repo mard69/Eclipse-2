@@ -80,13 +80,6 @@ android {
         // Robolectric screenshot tests (ScreenshotTest) need merged resources + assets.
         unitTests.includeAndroidResources = true
         unitTests.all {
-            // TEMPORARY v12 diagnostic: print test stdout/stderr + full failure
-            // messages to the CI log so the a11y audit's problem list is visible.
-            // Revert before the final v12 build.
-            testLogging {
-                showStandardStreams = true
-                exceptionFormat = 'full'
-            }
             // Pass -Pie.screenshots=true to write PNGs to docs/screenshots/0.8.4/, or
             // -Pie.screenshotSet=final to write them to docs/screenshots/0.8.4/final/.
             if (project.hasProperty('ie.screenshots') || project.hasProperty('ie.screenshotSet')) {

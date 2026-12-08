@@ -23,11 +23,11 @@
     <color name="ie_on_primary">#FFFFFF</color>
     <color name="ie_primary_container">#D6E4FF</color>
     <color name="ie_on_primary_container">#001D35</color>
-    <color name="ie_secondary">#8E8E93</color>
+    <color name="ie_secondary">#636366</color>
     <color name="ie_on_secondary">#FFFFFF</color>
     <color name="ie_secondary_container">#F2F2F7</color>
     <color name="ie_on_secondary_container">#000000</color>
-    <color name="ie_tertiary">#8E8E93</color>
+    <color name="ie_tertiary">#636366</color>
     <color name="ie_on_tertiary">#FFFFFF</color>
     <color name="ie_tertiary_container">#F2F2F7</color>
     <color name="ie_on_tertiary_container">#000000</color>
@@ -36,7 +36,7 @@
     <color name="ie_surface">#FFFFFF</color>
     <color name="ie_on_surface">#000000</color>
     <color name="ie_surface_variant">#F2F2F7</color>
-    <color name="ie_on_surface_variant">#8E8E93</color>
+    <color name="ie_on_surface_variant">#636366</color>
     <color name="ie_surface_lowest">#FFFFFF</color>
     <color name="ie_surface_low">#F2F2F7</color>
     <color name="ie_surface_container">#FFFFFF</color>
@@ -70,6 +70,9 @@
     <color name="ie_warn">#FF9500</color>
     <color name="ie_log_ok">#34C759</color>
     <color name="ie_log_warn">#FF9500</color>
+    <!-- Checked filter chip: a darker blue so its white text passes 4.5:1
+         (white on the #007AFF accent is only 4.0:1). -->
+    <color name="ie_chip_checked_bg">#0057D9</color>
     <color name="ie_on_accent_tile">@color/ie_primary</color>
     <color name="ie_dialog_bg">#FFFFFF</color>
     <color name="ie_dialog_bg_blur">#FFFFFF</color>
