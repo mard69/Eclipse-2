@@ -55,9 +55,10 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // HyperSpring's current companion uses a fixed OLED palette, not wallpaper Monet.
+        // v12 Apple Settings: follow the system night mode (dark by default on the
+        // user's phone); the light palette in values/ is used only in light mode.
         // Local mode only: never change the Instagram process's theme/night configuration.
-        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES);
+        getDelegate().setLocalNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM);
         super.onCreate(savedInstanceState);
         coldStart = savedInstanceState == null;
         Logging.init(this, "instaeclipse_companion.log");
@@ -74,8 +75,8 @@ public class MainActivity extends AppCompatActivity {
         topBar = findViewById(R.id.top_app_bar);
         topTitle = findViewById(R.id.toolbar_title_name);
         nav.setBlurSource(fragmentContainer);
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
-        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(false);
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(getResources().getBoolean(R.bool.ie_light_bars));
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(getResources().getBoolean(R.bool.ie_light_bars));
         edge = io.github.somilkhan.instaeclipse2.ui.glass.ScrollEdgeEffect.install(
                 findViewById(R.id.content_stage), fragmentContainer);
         edge.setProgress(0f);

@@ -169,8 +169,8 @@
         <item name="android:letterSpacing">0</item>
     </style>
     <style name="TextAppearance.IE.Body" parent="TextAppearance.Material3.BodyLarge">
-        <item name="android:textSize">15.5sp</item>
-        <item name="lineHeight">21sp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="lineHeight">22sp</item>
         <item name="android:fontFamily">sans-serif</item>
         <item name="fontFamily">sans-serif</item>
         <item name="android:textFontWeight">400</item>

@@ -112,7 +112,7 @@ public final class CustomToast {
             String detailsLabel = I18n.t(activity, R.string.ig_toast_feature_details);
             details.setText(detailsLabel);
             details.setContentDescription(detailsLabel);
-            details.setTextColor(0xFFFF5F45);
+            details.setTextColor(0xFF0A84FF);
             details.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             details.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             details.setGravity(Gravity.CENTER);
@@ -370,7 +370,7 @@ public final class CustomToast {
                     0xFF000000, true);
             done.setGravity(Gravity.CENTER);
             done.setMinHeight(dp(activity, 48));
-            done.setBackground(roundRect(0xFFFF5F45, dp(activity, 999), Color.TRANSPARENT, 0));
+            done.setBackground(roundRect(0xFF0A84FF, dp(activity, 999), Color.TRANSPARENT, 0));
             done.setOnClickListener(v -> { if (dialog[0] != null) dialog[0].dismiss(); });
             LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -464,7 +464,7 @@ public final class CustomToast {
 
     private static int stateColor(FeatureStatusTracker.HealthState state) {
         if (state == FeatureStatusTracker.HealthState.RUNTIME_OBSERVED) return 0xFF4CC38A;
-        if (state == FeatureStatusTracker.HealthState.INSTALLED) return 0xFFFF5F45;
+        if (state == FeatureStatusTracker.HealthState.INSTALLED) return 0xFF0A84FF;
         if (state == FeatureStatusTracker.HealthState.FAILED) return 0xFFFF6B60;
         return 0xFFE5A84B;
     }

@@ -77,8 +77,9 @@ public class FeaturesFragment extends Fragment {
     private ExtendedFloatingActionButton fabSave;
     private TextInputLayout tilSearch;
     /** Main menu as two-per-row tiles (UI-only pref shared in name with the in-Instagram menu). */
+    // v12: list only (Apple Settings style) — the list/grid toggle is gone,
+    // so gridView is always false and rows are never tiles.
     private boolean gridView;
-    private ImageButton btnViewList, btnViewGrid;
     private TextInputEditText etSearch;
     /** True while the search text is being changed programmatically (skip re-filtering). */
     private boolean suppressSearchWatcher = false;
@@ -300,9 +301,7 @@ public class FeaturesFragment extends Fragment {
         localCache = io.github.somilkhan.instaeclipse2.utils.core.CommonUtils.companionCache(requireContext());
 
         recyclerFeatures = fragmentView.findViewById(R.id.recycler_features);
-        gridView = requireContext().getSharedPreferences(
-                io.github.somilkhan.instaeclipse2.utils.dialog.DialogUtils.MENU_UI_PREFS, Context.MODE_PRIVATE)
-                .getBoolean(io.github.somilkhan.instaeclipse2.utils.dialog.DialogUtils.MENU_GRID, false);
+        gridView = false;
         // Two columns; only Grid-view tiles take one, every other row spans both (same as a list).
         GridLayoutManager grid = new GridLayoutManager(requireContext(), 2);
         grid.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
@@ -322,11 +321,6 @@ public class FeaturesFragment extends Fragment {
         fabSave = fragmentView.findViewById(R.id.fab_save);
 
         tilSearch = fragmentView.findViewById(R.id.til_search);
-        btnViewList = fragmentView.findViewById(R.id.btn_view_list);
-        btnViewGrid = fragmentView.findViewById(R.id.btn_view_grid);
-        btnViewList.setOnClickListener(v -> setGridView(false));
-        btnViewGrid.setOnClickListener(v -> setGridView(true));
-        tintViewToggles();
         etSearch = fragmentView.findViewById(R.id.et_search);
         etSearch.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -1042,6 +1036,13 @@ public class FeaturesFragment extends Fragment {
         return item;
     }
 
+    /** v12 Apple Settings style: a switch with a short grey description under its name. */
+    private FeatureItem createSwitchWithDesc(int iconRes, String accentHex, String title, String prefKey, int descRes) {
+        FeatureItem item = createSwitch(iconRes, accentHex, title, prefKey);
+        item.description = getString(descRes);
+        return item;
+    }
+
     private FeatureItem createSwitchWithDependency(String title, String prefKey, String dependsOn) {
         FeatureItem item = createSwitch(title, prefKey);
         item.dependsOn = dependsOn;
@@ -1080,7 +1081,7 @@ public class FeaturesFragment extends Fragment {
     // MENUS
     // =========================================================
 
-    private static final String A_APPEARANCE = "#FF375F", A_PRIVACY = "#5E5CE6", A_MEDIA = "#FF9F0A", A_SOCIAL = "#BF5AF2", A_TOOLS = "#8E8E93";
+    private static final String A_APPEARANCE = "#0A84FF", A_PRIVACY = "#0A84FF", A_MEDIA = "#0A84FF", A_SOCIAL = "#0A84FF", A_TOOLS = "#0A84FF";
     private static final int GROUP_APPEARANCE = 0, GROUP_PRIVACY = 1, GROUP_MEDIA = 2, GROUP_SOCIAL = 3, GROUP_TOOLS = 4;
     /** Searchable category that is not listed on the main menu (reached from inside another sub-menu). */
     private static final int GROUP_HIDDEN = -1;
@@ -1156,12 +1157,12 @@ public class FeaturesFragment extends Fragment {
                 rows.add(nav);
             }
             if (g == GROUP_TOOLS) {
-                rows.add(createTool(R.drawable.ic_ui_save, "#30D158", getString(R.string.ig_dialog_backup_settings), getString(R.string.tool_backup_sub), this::backupSettings));
+                rows.add(createTool(R.drawable.ic_ui_save, "#0A84FF", getString(R.string.ig_dialog_backup_settings), getString(R.string.tool_backup_sub), this::backupSettings));
                 rows.add(createTool(R.drawable.ic_ui_folder, "#0A84FF", getString(R.string.ig_dialog_restore_settings), getString(R.string.tool_restore_sub), this::restoreSettings));
-                rows.add(createTool(R.drawable.ic_ui_info, "#64D2FF", getString(R.string.tool_patch_diagnostics), getString(R.string.tool_patch_diagnostics_sub), this::runPatchDiagnostics));
-                rows.add(createTool(R.drawable.ic_ui_restart, "#FF9F0A", getString(R.string.ig_dialog_menu_restart), getString(R.string.tool_restart_sub), this::restartInstagram));
-                rows.add(createTool(R.drawable.ic_ui_shield, "#FF453A", getString(R.string.root_menu_title), rootMenuSubtitle(), this::loadRootMenu));
-                rows.add(createTool(R.drawable.ic_ui_info, "#BF5AF2", getString(R.string.ig_dialog_menu_about), getString(R.string.tool_about_sub), this::showAboutDialog));
+                rows.add(createTool(R.drawable.ic_ui_info, "#0A84FF", getString(R.string.tool_patch_diagnostics), getString(R.string.tool_patch_diagnostics_sub), this::runPatchDiagnostics));
+                rows.add(createTool(R.drawable.ic_ui_restart, "#0A84FF", getString(R.string.ig_dialog_menu_restart), getString(R.string.tool_restart_sub), this::restartInstagram));
+                rows.add(createTool(R.drawable.ic_ui_shield, "#0A84FF", getString(R.string.root_menu_title), rootMenuSubtitle(), this::loadRootMenu));
+                rows.add(createTool(R.drawable.ic_ui_info, "#0A84FF", getString(R.string.ig_dialog_menu_about), getString(R.string.tool_about_sub), this::showAboutDialog));
             }
             for (FeatureItem row : rows) row.isCategory = true;
             defs.add(getString(groupTitles[g]));
@@ -1218,25 +1219,6 @@ public class FeaturesFragment extends Fragment {
         int desc = io.github.somilkhan.instaeclipse2.utils.dialog.MenuDescriptions.of(
                 cat.key.startsWith("cat_") ? cat.key.substring(4) : cat.key);
         nav.description = desc != 0 ? getString(desc) : null;
-    }
-
-    /** List / Grid toggle: keeps the choice (UI only, never backed up or sent to Instagram) and redraws. */
-    private void setGridView(boolean grid) {
-        if (grid == gridView) return;
-        gridView = grid;
-        requireContext().getSharedPreferences(io.github.somilkhan.instaeclipse2.utils.dialog.DialogUtils.MENU_UI_PREFS,
-                Context.MODE_PRIVATE).edit().putBoolean(io.github.somilkhan.instaeclipse2.utils.dialog.DialogUtils.MENU_GRID, grid).apply();
-        tintViewToggles();
-        adapter.notifyDataSetChanged();
-    }
-
-    private void tintViewToggles() {
-        int on = MaterialColors.getColor(btnViewGrid, androidx.appcompat.R.attr.colorPrimary);
-        int off = MaterialColors.getColor(btnViewGrid, com.google.android.material.R.attr.colorOnSurfaceVariant);
-        btnViewList.setColorFilter(gridView ? off : on);
-        btnViewGrid.setColorFilter(gridView ? on : off);
-        btnViewList.setSelected(!gridView);
-        btnViewGrid.setSelected(gridView);
     }
 
     /** Recomputes the category counts when the main menu is showing, then rebinds the visible rows. */
@@ -1337,11 +1319,11 @@ public class FeaturesFragment extends Fragment {
 
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_block, "#5E5CE6", getString(R.string.ig_dialog_distraction_hide_notes_tray), "hideNotesTray"),
-                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_bypass_screenshot), "isGhostScreenshot"),
-                createSwitch(R.drawable.ic_ui_camera, "#5E5CE6", getString(R.string.ig_dialog_ghost_allow_screenshots_dms), "allowScreenshots"),
-                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_hide_view_once), "isGhostViewOnce"),
-                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_keep_disappearing), "keepEphemeralMessages")
+                createSwitchWithDesc(R.drawable.ic_ui_block, "#0A84FF", getString(R.string.ig_dialog_distraction_hide_notes_tray), "hideNotesTray", R.string.ie_desc_hide_notes),
+                createSwitchWithDesc(R.drawable.ic_ui_camera, "#0A84FF", getString(R.string.ig_dialog_ghost_bypass_screenshot), "isGhostScreenshot", R.string.ie_desc_bypass_screenshot),
+                createSwitchWithDesc(R.drawable.ic_ui_camera, "#0A84FF", getString(R.string.ig_dialog_ghost_allow_screenshots_dms), "allowScreenshots", R.string.ie_desc_allow_screenshots),
+                createSwitchWithDesc(R.drawable.ic_ui_eye, "#0A84FF", getString(R.string.ig_dialog_ghost_hide_view_once), "isGhostViewOnce", R.string.ie_desc_hide_view_once),
+                createSwitchWithDesc(R.drawable.ic_ui_eye, "#0A84FF", getString(R.string.ig_dialog_ghost_keep_disappearing), "keepEphemeralMessages", R.string.ie_desc_keep_disappearing)
         ));
 
         return defs;
@@ -1363,7 +1345,7 @@ public class FeaturesFragment extends Fragment {
 
     /** Date format row: greyed out until "Show exact dates" is on (#265). */
     private FeatureItem timestampFormatItem() {
-        FeatureItem item = createClickable(R.drawable.ic_ui_timer, "#64D2FF",
+        FeatureItem item = createClickable(R.drawable.ic_ui_timer, "#0A84FF",
                 getString(R.string.ig_timestamp_format) + "  ·  " + timestampFormatName(localCache.getString("exactTimestampFormat", "")),
                 this::showTimestampFormatDialog);
         item.requiresAnyOf = Arrays.asList("exactTimestamps");
@@ -1611,7 +1593,7 @@ public class FeaturesFragment extends Fragment {
         boolean locked = getCurrentState("isExtremeMode") && left > 0;
         String title = getString(R.string.ig_focus_lock) + (locked ? "  ·  " + getString(R.string.ig_focus_lock_active,
                 io.github.somilkhan.instaeclipse2.utils.feature.FocusLock.format(left)) : "");
-        return createClickable(R.drawable.ic_ui_timer, "#FF9F0A", title, this::showFocusLockDialog);
+        return createClickable(R.drawable.ic_ui_timer, "#0A84FF", title, this::showFocusLockDialog);
     }
 
     private void showFocusLockDialog() {
@@ -1696,15 +1678,15 @@ public class FeaturesFragment extends Fragment {
 
         defs.add(getString(R.string.theme_section_colors));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_palette, "#FF375F", getString(R.string.theme_enable), "customThemeEnabled"),
-                createClickable(R.drawable.ic_ui_palette, "#FF375F", getString(R.string.theme_customize), () ->
+                createSwitchWithDesc(R.drawable.ic_ui_palette, "#0A84FF", getString(R.string.theme_enable), "customThemeEnabled", R.string.ie_desc_custom_theme),
+                createClickable(R.drawable.ic_ui_palette, "#0A84FF", getString(R.string.theme_customize), () ->
                         themeCustomizerLauncher.launch(new Intent(requireContext(), ThemeCustomizerActivity.class))),
                 // Follows the phone's mode, like the customizer and the in-IG dialog.
                 isNightMode()
-                        ? createClickable(R.drawable.ic_ui_palette, "#FF375F",
+                        ? createClickable(R.drawable.ic_ui_palette, "#0A84FF",
                                 getString(R.string.theme_dark_mode) + ": " + darkModeLabel(localCache.getInt("themePresetId", 1)),
                                 this::pickDarkModeTheme)
-                        : createClickable(R.drawable.ic_ui_palette, "#FF375F",
+                        : createClickable(R.drawable.ic_ui_palette, "#0A84FF",
                                 getString(R.string.theme_light_mode) + ": " + lightModeLabel(localCache.getInt("themeLightPresetId", -1)),
                                 this::pickLightModeTheme)
         ));
@@ -1847,25 +1829,24 @@ public class FeaturesFragment extends Fragment {
         // (the view_mode rewrite). Both OFF by default.
         defs.add(getString(R.string.feat_features));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_dm_media), "enableDmMediaDownload"),
-                createSwitch(R.drawable.ic_ui_eye, "#5E5CE6", getString(R.string.ig_dialog_ghost_permanent_view_once), "permanentViewMode")
+                createSwitchWithDesc(R.drawable.ic_ui_download, "#0A84FF", getString(R.string.ig_dialog_downloader_dm_media), "enableDmMediaDownload", R.string.ie_desc_dm_media),
+                createSwitchWithDesc(R.drawable.ic_ui_eye, "#0A84FF", getString(R.string.ig_dialog_ghost_permanent_view_once), "permanentViewMode", R.string.ie_desc_permanent_view)
         ));
 
         defs.add(getString(R.string.feat_options));
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_folder, "#FF9F0A", getString(R.string.ig_dialog_downloader_username_subfolder), "downloaderUsernameFolder"),
-                createSwitch(R.drawable.ic_ui_timer, "#FF9F0A", getString(R.string.ig_dialog_downloader_add_timestamp), "downloaderAddTimestamp"),
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ig_dialog_downloader_offer_audio), "offerAudioDownload")
+                createSwitch(R.drawable.ic_ui_folder, "#0A84FF", getString(R.string.ig_dialog_downloader_username_subfolder), "downloaderUsernameFolder"),
+                createSwitch(R.drawable.ic_ui_timer, "#0A84FF", getString(R.string.ig_dialog_downloader_add_timestamp), "downloaderAddTimestamp"),
+                createSwitch(R.drawable.ic_ui_download, "#0A84FF", getString(R.string.ig_dialog_downloader_offer_audio), "offerAudioDownload")
         ));
 
-        defs.add(getString(R.string.ie_downloader_mode_hint));
+        // v12: the two long hint paragraphs are gone — the switches speak for themselves.
         defs.add(Arrays.asList(
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ie_downloader_use_original), "downloaderUseOriginal"),
-                createClickable(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ie_download_quality), this::chooseDownloadQuality),
-                createSwitch(R.drawable.ic_ui_tune, "#FF9F0A", getString(R.string.ie_download_compatibility), "downloaderCompatibility"),
-                createSwitch(R.drawable.ic_ui_download, "#FF9F0A", getString(R.string.ie_download_fallback), "downloaderAllowFallback")
+                createSwitch(R.drawable.ic_ui_download, "#0A84FF", getString(R.string.ie_downloader_use_original), "downloaderUseOriginal"),
+                createClickable(R.drawable.ic_ui_download, "#0A84FF", getString(R.string.ie_download_quality), this::chooseDownloadQuality),
+                createSwitch(R.drawable.ic_ui_tune, "#0A84FF", getString(R.string.ie_download_compatibility), "downloaderCompatibility"),
+                createSwitch(R.drawable.ic_ui_download, "#0A84FF", getString(R.string.ie_download_fallback), "downloaderAllowFallback")
         ));
-        defs.add(getString(R.string.ie_download_quality_hint));
 
         String customPath = localCache.getString("downloaderCustomPath", "");
         String folderTitle = customPath.isEmpty()
@@ -1874,8 +1855,8 @@ public class FeaturesFragment extends Fragment {
 
         defs.add(getString(R.string.feat_download_folder));
         defs.add(Arrays.asList(
-                createClickable(R.drawable.ic_ui_folder, "#FF9F0A", folderTitle, this::pickDownloadFolder),
-                createClickable(R.drawable.ic_ui_delete, "#FF453A", getString(R.string.feat_downloader_reset_folder), this::resetDownloadFolder)
+                createClickable(R.drawable.ic_ui_folder, "#0A84FF", folderTitle, this::pickDownloadFolder),
+                createClickable(R.drawable.ic_ui_delete, "#0A84FF", getString(R.string.feat_downloader_reset_folder), this::resetDownloadFolder)
         ));
         addCatalog(defs, io.github.somilkhan.instaeclipse2.utils.feature.FeatureCatalog.S_DOWNLOADS, A_MEDIA);
 
@@ -2035,7 +2016,7 @@ public class FeaturesFragment extends Fragment {
         FeatureItem use = new FeatureItem();
         use.type = FeatureItem.TYPE_SWITCH;
         use.iconRes = R.drawable.ic_ui_shield;
-        use.accentColor = Color.parseColor("#FF453A");
+        use.accentColor = Color.parseColor("#0A84FF");
         use.title = getString(R.string.root_use);
         use.subtitle = getString(R.string.root_use_hint);
         use.localChecked = () -> io.github.somilkhan.instaeclipse2.utils.root.RootAccess.isEnabled(ctx);
@@ -2043,7 +2024,7 @@ public class FeaturesFragment extends Fragment {
             io.github.somilkhan.instaeclipse2.utils.root.RootAccess.setEnabled(ctx, checked);
             if (checked) checkRoot(); else reloadRootMenuIfShown();
         };
-        FeatureItem status = createClickable(R.drawable.ic_ui_info, "#8E8E93", rootStatusText(), this::checkRoot);
+        FeatureItem status = createClickable(R.drawable.ic_ui_info, "#0A84FF", rootStatusText(), this::checkRoot);
         status.textColor = 0;
         if (on && !rootChecking) status.subtitle = getString(R.string.root_check_again);
         defs.add(getString(R.string.root_section_access));
@@ -2051,12 +2032,12 @@ public class FeaturesFragment extends Fragment {
 
         defs.add(getString(R.string.root_section_actions));
         defs.add(Arrays.asList(
-                createTool(R.drawable.ic_ui_restart, "#FF9F0A", getString(R.string.root_action_restart),
+                createTool(R.drawable.ic_ui_restart, "#0A84FF", getString(R.string.root_action_restart),
                         getString(R.string.root_action_restart_sub), this::restartInstagram),
-                createTool(R.drawable.ic_ui_delete, "#FF9F0A", getString(R.string.root_action_dexkit),
+                createTool(R.drawable.ic_ui_delete, "#0A84FF", getString(R.string.root_action_dexkit),
                         getString(R.string.root_action_dexkit_sub),
                         () -> io.github.somilkhan.instaeclipse2.utils.root.RootUi.clearDexKitCache(this, null)),
-                createTool(R.drawable.ic_ui_shield, "#FF453A", getString(R.string.root_action_crashes),
+                createTool(R.drawable.ic_ui_shield, "#0A84FF", getString(R.string.root_action_crashes),
                         getString(R.string.root_action_crashes_sub),
                         () -> io.github.somilkhan.instaeclipse2.utils.root.RootUi.collectCrashes(this, null))
         ));

@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Legacy/semantic colors retain their existing meaning. -->
+    <!-- v12 Apple Settings palette (light): system grouped background, white cards,
+         iOS blue navigation accent, iOS green toggles. The dark tokens live in
+         values-night/colors.xml with the same names; MainActivity follows the system
+         night mode, so this file is used only when the system is in light mode.
+         Instagram's user-configurable theme engine is independent of these tokens. -->
     <color name="black">#121212</color>
     <color name="red">#FF0000</color>
     <color name="dark_red">#C3172D</color>
     <color name="dark_gray">#1E1E1E</color>
     <color name="gray">#3C3C3C</color>
     <color name="white">#FFFFFF</color>
-    <color name="accent_blue">#448AFF</color>
+    <color name="accent_blue">#007AFF</color>
     <color name="warning_yellow">#FFCA28</color>
     <color name="green">#4CAF50</color>
     <color name="dark_green">#21C063</color>
@@ -15,69 +19,65 @@
     <color name="bottom_nav_icon_active">@color/ie_primary</color>
     <color name="purple_200">#9C27B0</color>
 
-    <!-- Fixed companion-only HyperSpring palette, identical in both configurations.
-         SettingsActivity.palette() + Motion.ACCENT are authoritative, not the older
-         Monet screenshot/README badges. Live Motion.ACCENT is #FF5F45. Instagram's
-         user-configurable theme engine is independent of these companion tokens. -->
-    <color name="ie_primary">#FF5F45</color>
-    <color name="ie_on_primary">#000000</color>
-    <color name="ie_primary_container">#1A1A1E</color>
-    <color name="ie_on_primary_container">#F5F5F7</color>
-    <color name="ie_secondary">#8E8E96</color>
-    <color name="ie_on_secondary">#000000</color>
-    <color name="ie_secondary_container">#1A1A1E</color>
-    <color name="ie_on_secondary_container">#F5F5F7</color>
-    <color name="ie_tertiary">#8E8E96</color>
-    <color name="ie_on_tertiary">#000000</color>
-    <color name="ie_tertiary_container">#1A1A1E</color>
-    <color name="ie_on_tertiary_container">#F5F5F7</color>
+    <color name="ie_primary">#007AFF</color>
+    <color name="ie_on_primary">#FFFFFF</color>
+    <color name="ie_primary_container">#D6E4FF</color>
+    <color name="ie_on_primary_container">#001D35</color>
+    <color name="ie_secondary">#8E8E93</color>
+    <color name="ie_on_secondary">#FFFFFF</color>
+    <color name="ie_secondary_container">#F2F2F7</color>
+    <color name="ie_on_secondary_container">#000000</color>
+    <color name="ie_tertiary">#8E8E93</color>
+    <color name="ie_on_tertiary">#FFFFFF</color>
+    <color name="ie_tertiary_container">#F2F2F7</color>
+    <color name="ie_on_tertiary_container">#000000</color>
 
-    <color name="ie_background">#000000</color>
-    <color name="ie_surface">#000000</color>
-    <color name="ie_on_surface">#F5F5F7</color>
-    <color name="ie_surface_variant">#1A1A1E</color>
-    <color name="ie_on_surface_variant">#8E8E96</color>
-    <color name="ie_surface_lowest">#000000</color>
-    <color name="ie_surface_low">#0E0E10</color>
-    <color name="ie_surface_container">#0E0E10</color>
-    <color name="ie_surface_high">#161619</color>
-    <color name="ie_surface_highest">#202024</color>
-    <color name="ie_outline">#8E8E96</color>
-    <color name="ie_outline_variant">#17FFFFFF</color>
-    <color name="ie_error">#FF6B60</color>
-    <color name="ie_on_error">#2A0603</color>
+    <color name="ie_background">#F2F2F7</color>
+    <color name="ie_surface">#FFFFFF</color>
+    <color name="ie_on_surface">#000000</color>
+    <color name="ie_surface_variant">#F2F2F7</color>
+    <color name="ie_on_surface_variant">#8E8E93</color>
+    <color name="ie_surface_lowest">#FFFFFF</color>
+    <color name="ie_surface_low">#F2F2F7</color>
+    <color name="ie_surface_container">#FFFFFF</color>
+    <color name="ie_surface_high">#FFFFFF</color>
+    <color name="ie_surface_highest">#FFFFFF</color>
+    <color name="ie_outline">#C6C6C8</color>
+    <color name="ie_outline_variant">#E5E5EA</color>
+    <color name="ie_error">#FF3B30</color>
+    <color name="ie_on_error">#FFFFFF</color>
 
-    <!-- Legacy glass API: flat neutral cards, no specular sheen or colored mesh. -->
-    <color name="ie_glass_fill">#0E0E10</color>
-    <color name="ie_glass_fill_raised">#1A1A1E</color>
-    <color name="ie_glass_outline">#17FFFFFF</color>
+    <!-- Flat cards: no glass sheen, no mesh gradient. -->
+    <color name="ie_glass_fill">#FFFFFF</color>
+    <color name="ie_glass_fill_raised">#FFFFFF</color>
+    <color name="ie_glass_outline">#E5E5EA</color>
     <color name="ie_glass_specular">#00FFFFFF</color>
     <color name="ie_glass_sheen">#00FFFFFF</color>
-    <color name="ie_glass_chrome">#0E0E10</color>
-    <color name="ie_glass_chrome_fallback">#0E0E10</color>
-    <color name="ie_glass_indicator">#1FFFFFFF</color>
+    <color name="ie_glass_chrome">#FFFFFF</color>
+    <color name="ie_glass_chrome_fallback">#FFFFFF</color>
+    <color name="ie_glass_indicator">#1F000000</color>
     <color name="ie_glass_shadow">#00000000</color>
-    <color name="ie_separator">#17FFFFFF</color>
-    <color name="ie_scrim">#8C000000</color>
-    <color name="ie_mesh_base">#000000</color>
+    <color name="ie_separator">#E5E5EA</color>
+    <color name="ie_scrim">#80000000</color>
+    <color name="ie_mesh_base">#F2F2F7</color>
     <color name="ie_mesh_a">#00000000</color>
     <color name="ie_mesh_b">#00000000</color>
     <color name="ie_mesh_c">#00000000</color>
     <color name="ie_mesh_clear">#00000000</color>
 
-    <!-- Semantic statuses remain distinct from the coral brand and readable on OLED. -->
-    <color name="ie_ok">#4CC38A</color>
-    <color name="ie_warn">#E5A84B</color>
-    <color name="ie_log_ok">#4CC38A</color>
-    <color name="ie_log_warn">#E5A84B</color>
+    <!-- Semantic statuses keep their meaning; they are not the brand accent. -->
+    <color name="ie_ok">#34C759</color>
+    <color name="ie_warn">#FF9500</color>
+    <color name="ie_log_ok">#34C759</color>
+    <color name="ie_log_warn">#FF9500</color>
     <color name="ie_on_accent_tile">@color/ie_primary</color>
-    <color name="ie_dialog_bg">#0E0E10</color>
-    <color name="ie_dialog_bg_blur">#0E0E10</color>
-    <color name="ie_icon_tile">#1A1A1E</color>
-    <color name="ie_fill_tertiary">#1A1A1E</color>
-    <color name="ie_switch_track_off">#26262B</color>
-    <color name="ie_switch_on">@color/ie_primary</color>
+    <color name="ie_dialog_bg">#FFFFFF</color>
+    <color name="ie_dialog_bg_blur">#FFFFFF</color>
+    <color name="ie_icon_tile">#F2F2F7</color>
+    <color name="ie_fill_tertiary">#F2F2F7</color>
+    <color name="ie_switch_track_off">#E9E9EA</color>
+    <color name="ie_switch_on">#34C759</color>
     <color name="ie_switch_thumb">#FFFFFF</color>
-    <color name="ie_glass_rim">#17FFFFFF</color>
-    <color name="ie_fill_capsule">#1A1A1E</color>
+    <color name="ie_glass_rim">#E5E5EA</color>
+    <color name="ie_fill_capsule">#E9E9EA</color>
 </resources>

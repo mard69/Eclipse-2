@@ -23,32 +23,12 @@
         android:paddingEnd="16dp"
         android:paddingBottom="8dp">
 
-        <!-- ============ LARGE TITLE ============ -->
-        <TextView
-            android:id="@+id/home_large_title"
+        <!-- v12: no large app title — a small gap where it was, then straight
+             to the status card. The app name stays only in the small version
+             line at the bottom and in the launcher name. -->
+        <View
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:accessibilityHeading="true"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:tag="ie_large_title"
-            android:text="@string/app_name"
-            android:textAlignment="viewStart"
-            android:textAppearance="@style/TextAppearance.IE.LargeTitle" />
-
-        <TextView
-            android:id="@+id/home_app_version"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="20dp"
-            android:paddingStart="4dp"
-            android:paddingEnd="4dp"
-            android:text="@string/version"
-            android:textAppearance="@style/TextAppearance.IE.Subhead"
-            android:textColor="?attr/colorOnSurfaceVariant" />
+            android:layout_height="40dp" />
 
         <!-- ============ STATUS HERO ============
              Grouped inset card: identity header, then hairline-separated status rows. -->
@@ -362,82 +342,6 @@
             </LinearLayout>
         </io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView>
 
-        <!-- ============ QUICK SHORTCUTS ============ -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:paddingStart="16dp">
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:layout_marginBottom="7dp"
-                android:accessibilityHeading="true"
-                android:text="@string/home_section_shortcuts"
-                android:textAppearance="@style/IeSectionLabel" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/home_shortcuts_edit"
-                style="@style/Widget.IE.Button.PlainIcon"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/home_shortcuts_edit"
-                android:tooltipText="@string/home_shortcuts_edit"
-                app:icon="@drawable/ic_ui_edit"
-                tools:ignore="SpeakableTextPresentCheck" />
-        </LinearLayout>
-
-        <io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="4dp"
-                android:paddingBottom="4dp">
-
-                <LinearLayout
-                    android:id="@+id/home_shortcuts_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-
-                <TextView
-                    android:id="@+id/home_shortcuts_empty"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:drawablePadding="10dp"
-                    android:gravity="center"
-                    android:paddingStart="24dp"
-                    android:paddingTop="20dp"
-                    android:paddingEnd="24dp"
-                    android:paddingBottom="20dp"
-                    android:text="@string/home_shortcuts_empty"
-                    android:textAppearance="@style/TextAppearance.IE.Subhead"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    android:visibility="gone"
-                    app:drawableTint="?attr/colorOnSurfaceVariant"
-                    app:drawableTopCompat="@drawable/ic_ui_edit" />
-            </LinearLayout>
-        </io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView>
-
-        <TextView
-            android:id="@+id/home_shortcuts_hint"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
-            android:text="@string/home_shortcuts_hint"
-            android:textAppearance="@style/TextAppearance.IE.Footnote"
-            android:textColor="?attr/colorOnSurfaceVariant" />
-
         <!-- ============ HOW TO USE ============ -->
         <TextView
             style="@style/IeHomeSection"
@@ -482,59 +386,17 @@
             </LinearLayout>
         </io.github.somilkhan.instaeclipse2.ui.glass.GlassCardView>
 
-        <!-- ============ CONTRIBUTORS ============ -->
+        <!-- v12: version line at the bottom only (small, grey, centred). -->
         <TextView
-            style="@style/IeHomeSection"
-            android:text="@string/contributors" />
-
-        <io.github.somilkhan.instaeclipse2.utils.ui.LoopScrollView
-            android:id="@+id/contributors_scroll"
+            android:id="@+id/home_app_version"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:layout_marginStart="-16dp"
-            android:layout_marginEnd="-16dp"
-            android:paddingStart="16dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="6dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/contributors_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="0dp"
-                android:paddingEnd="4dp" />
-        </io.github.somilkhan.instaeclipse2.utils.ui.LoopScrollView>
-
-        <!-- ============ SPECIAL THANKS ============ -->
-        <TextView
-            style="@style/IeHomeSection"
-            android:text="@string/special_thanks" />
-
-        <io.github.somilkhan.instaeclipse2.utils.ui.LoopScrollView
-            android:id="@+id/special_thanks_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:clipToPadding="false"
-            android:layout_marginStart="-16dp"
-            android:layout_marginEnd="-16dp"
-            android:paddingStart="16dp"
-            android:paddingTop="2dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="6dp"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/special_thanks_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:paddingStart="0dp"
-                android:paddingEnd="4dp" />
-        </io.github.somilkhan.instaeclipse2.utils.ui.LoopScrollView>
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="16dp"
+            android:gravity="center"
+            android:text="@string/version"
+            android:textAppearance="@style/TextAppearance.IE.Footnote"
+            android:textColor="?attr/colorOnSurfaceVariant" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

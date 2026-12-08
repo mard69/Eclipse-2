@@ -95,22 +95,6 @@
                 android:textAppearance="@style/TextAppearance.IE.Body" />
         </com.google.android.material.textfield.TextInputLayout>
 
-        <ImageButton
-            android:id="@+id/btn_view_list"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="4dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/menu_view_list"
-            android:src="@drawable/ic_ui_view_list" />
-
-        <ImageButton
-            android:id="@+id/btn_view_grid"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/menu_view_grid"
-            android:src="@drawable/ic_ui_view_grid" />
         </LinearLayout>
     </LinearLayout>
 

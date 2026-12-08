@@ -47,23 +47,10 @@ import java.util.List;
 
 import io.github.somilkhan.instaeclipse2.R;
 import io.github.somilkhan.instaeclipse2.utils.core.CommonUtils;
-import io.github.somilkhan.instaeclipse2.utils.core.Contributor;
 
 public class HomeFragment extends Fragment {
 
-    // px/s scroll speed — feels like a gentle conveyor belt
-    private static final float SCROLL_SPEED_DP_PER_SEC = 48f;
-    /** Carousels rest on the content margin for a moment before drifting. */
-    private static final long AUTO_SCROLL_DELAY_MS = 3000L;
-    /** Screenshot tests turn the drift off so cards are captured at their resting position. */
-    @androidx.annotation.VisibleForTesting
-    public static boolean autoScrollEnabled = true;
-
     private static final String PREFS_NAME = "instaeclipse_cache";
-    private static final String PREF_PINNED = "homePinnedShortcuts";
-    private static final String DEFAULT_PINNED = "customThemeEnabled,hideNotesTray,enableDmMediaDownload,permanentViewMode";
-    private static final int MAX_PINNED = 8;
-
     /**
      * Boolean pref keys that represent user-facing features (mirrors the switches in
      * FeaturesFragment). Quick-toggle menu config (quickToggle*), Extreme Mode and derived flags
@@ -74,35 +61,6 @@ public class HomeFragment extends Fragment {
             "hideNotesTray", "customThemeEnabled",
             "enableDmMediaDownload", "permanentViewMode"
     };
-
-    /** Distraction keys FeaturesFragment locks while Extreme Mode is on. */
-    private static final List<String> EXTREME_LOCKED = Arrays.asList(
-            "disableStories", "disableFeed", "disableReels", "disableReelsExceptDM",
-            "disableExplore", "disableComments");
-
-    /** A pinnable toggle on the Home dashboard. */
-    private static final class Shortcut {
-        final String key;
-        final int labelRes;
-        final int iconRes;
-        final int accent;
-
-        Shortcut(String key, int labelRes, int iconRes, int accent) {
-            this.key = key;
-            this.labelRes = labelRes;
-            this.iconRes = iconRes;
-            this.accent = accent;
-        }
-    }
-
-    // Same icons / accent colours FeaturesFragment uses for these rows.
-    // Eclipse 2 Minimal (v7): only the kept features have home shortcuts.
-    private static final List<Shortcut> CATALOG = Arrays.asList(
-            new Shortcut("customThemeEnabled", R.string.theme_enable, R.drawable.ic_ui_palette, 0xFFFF375F),
-            new Shortcut("enableDmMediaDownload", R.string.ig_dialog_downloader_dm_media, R.drawable.ic_ui_download, 0xFFFF9F0A),
-            new Shortcut("permanentViewMode", R.string.ig_dialog_ghost_permanent_view_once, R.drawable.ic_ui_eye, 0xFF5E5CE6),
-            new Shortcut("hideNotesTray", R.string.ig_dialog_distraction_hide_notes_tray, R.drawable.ic_ui_block, 0xFF5E5CE6)
-    );
 
     private SharedPreferences localCache;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -121,20 +79,15 @@ public class HomeFragment extends Fragment {
     private ImageView statusDot;
     private TextView statusPillText;
     private TextView featuresCountText;
-    private LinearLayout shortcutsContainer;
-    private TextView shortcutsEmpty;
-    private TextView shortcutsHint;
 
     private String activePackage;
     private List<String> installedPackages;
     private boolean moduleConfirmed;
     private boolean pingReceiverRegistered;
 
-    private AutoScroller contributorsScroller;
     private View compatRow, compatDivider;
     private ImageView compatDot;
     private TextView compatText, compatValue;
-    private AutoScroller specialThanksScroller;
 
     /**
      * Liveness ping: the module answers ACTION_REQUEST_PREFS with ACTION_SEND_PREFS from inside a
@@ -184,9 +137,6 @@ public class HomeFragment extends Fragment {
         compatText = view.findViewById(R.id.home_compat_text);
         compatValue = view.findViewById(R.id.home_compat_value);
         featuresCountText = view.findViewById(R.id.home_features_count);
-        shortcutsContainer = view.findViewById(R.id.home_shortcuts_container);
-        shortcutsEmpty = view.findViewById(R.id.home_shortcuts_empty);
-        shortcutsHint = view.findViewById(R.id.home_shortcuts_hint);
         ((TextView) view.findViewById(R.id.home_app_version)).setText(getString(R.string.home_status_version, io.github.somilkhan.instaeclipse2.BuildConfig.VERSION_NAME));
 
         int primary = primary();
@@ -210,9 +160,6 @@ public class HomeFragment extends Fragment {
                     io.github.somilkhan.instaeclipse2.utils.core.ExportBrand.STABLE_INSTAGRAM);
             safeStart(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         });
-        view.findViewById(R.id.home_shortcuts_edit).setOnClickListener(v -> showEditShortcutsDialog());
-
-        setupContributorsAndSpecialThanks(view);
 
         return view;
     }
@@ -220,19 +167,14 @@ public class HomeFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (contributorsScroller != null) contributorsScroller.start();
-        if (specialThanksScroller != null) specialThanksScroller.start();
         // Prefs may have changed in the Features tab or from inside Instagram.
         updateFeatureCount();
-        renderShortcuts();
         pingModule();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        if (contributorsScroller != null) contributorsScroller.stop();
-        if (specialThanksScroller != null) specialThanksScroller.stop();
         if (pingReceiverRegistered) {
             if (pingReply != null) { pingReply.cancel(); pingReply = null; }
             pingReceiverRegistered = false;
@@ -242,8 +184,6 @@ public class HomeFragment extends Fragment {
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        if (contributorsScroller != null) contributorsScroller.stop();
-        if (specialThanksScroller != null) specialThanksScroller.stop();
         mainHandler.removeCallbacksAndMessages(null);
     }
 
@@ -468,209 +408,6 @@ public class HomeFragment extends Fragment {
     }
 
     // =========================================================
-    // QUICK SHORTCUTS
-    // =========================================================
-
-    private List<String> getPinnedKeys() {
-        String raw = localCache.getString(PREF_PINNED, null);
-        if (raw == null) raw = DEFAULT_PINNED;
-        List<String> out = new ArrayList<>();
-        for (String k : raw.split(",")) {
-            String key = k.trim();
-            if (!key.isEmpty() && findShortcut(key) != null && !out.contains(key)) out.add(key);
-            if (out.size() >= MAX_PINNED) break;
-        }
-        return out;
-    }
-
-    @Nullable
-    private static Shortcut findShortcut(String key) {
-        for (Shortcut s : CATALOG) if (s.key.equals(key)) return s;
-        return null;
-    }
-
-    private void renderShortcuts() {
-        if (shortcutsContainer == null) return;
-        shortcutsContainer.removeAllViews();
-        List<String> pinned = getPinnedKeys();
-        // Same rule as restore and the Features tab: a Focus Lock whose time is up no longer locks.
-        boolean extreme = io.github.somilkhan.instaeclipse2.utils.backup.SettingsRestore.isLocked(
-                localCache.getBoolean("isExtremeMode", false),
-                localCache.getString("focusLockUntil", ""), System.currentTimeMillis());
-        for (String key : pinned) {
-            Shortcut s = findShortcut(key);
-            if (s == null) continue;
-            if (shortcutsContainer.getChildCount() > 0) {
-                // Inset hairline aligned with the row titles (grouped-list rhythm).
-                View sep = new View(requireContext());
-                sep.setBackgroundColor(colorRes(R.color.ie_separator));
-                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, Math.round(dp(1) / 2f)));
-                slp.setMarginStart(dp(60));
-                shortcutsContainer.addView(sep, slp);
-            }
-            shortcutsContainer.addView(buildShortcutRow(s, extreme && EXTREME_LOCKED.contains(s.key)));
-        }
-        boolean empty = shortcutsContainer.getChildCount() == 0;
-        shortcutsEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
-        shortcutsHint.setVisibility(empty ? View.GONE : View.VISIBLE);
-    }
-
-    private View buildShortcutRow(Shortcut s, boolean locked) {
-        Context ctx = requireContext();
-
-        LinearLayout row = new LinearLayout(ctx);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(52));
-        row.setPadding(dp(16), dp(6), dp(16), dp(6));
-        TypedValue ripple = new TypedValue();
-        ctx.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, ripple, true);
-        row.setBackgroundResource(ripple.resourceId);
-
-        FrameLayout iconBox = new FrameLayout(ctx);
-        ImageView icon = new ImageView(ctx);
-        icon.setImageResource(s.iconRes);
-        icon.setContentDescription(null);
-        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER);
-        iconBox.addView(icon, iconLp);
-        applyTonalSquare(iconBox, icon, primary());
-        row.addView(iconBox, new LinearLayout.LayoutParams(dp(30), dp(30)));
-
-        LinearLayout texts = new LinearLayout(ctx);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        TextView title = new TextView(ctx);
-        title.setText(s.labelRes);
-        title.setTextAppearance(R.style.TextAppearance_IE_Body);
-        title.setTextColor(MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurface));
-        texts.addView(title);
-        if (locked) {
-            TextView sub = new TextView(ctx);
-            sub.setText(R.string.home_shortcuts_locked_extreme);
-            sub.setTextAppearance(R.style.TextAppearance_IE_Footnote);
-            sub.setTextColor(MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurfaceVariant));
-            texts.addView(sub);
-        }
-        LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        textLp.setMarginStart(dp(14));
-        row.setMinimumHeight(dp(52));
-        textLp.setMarginEnd(dp(12));
-        row.addView(texts, textLp);
-
-        MaterialSwitch sw = new io.github.somilkhan.instaeclipse2.ui.glass.IosSwitch(ctx);
-        sw.setChecked(localCache.getBoolean(s.key, false));
-        sw.setContentDescription(getString(s.labelRes));
-        row.addView(sw, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        if (locked) {
-            sw.setEnabled(false);
-            row.setEnabled(false);
-            row.setAlpha(0.4f);
-        } else {
-            sw.setOnCheckedChangeListener((btn, checked) -> {
-                setFeature(s.key, checked);
-                updateFeatureCount();
-            });
-            row.setOnClickListener(v -> sw.toggle());
-        }
-        // A10: the whole >=52dp row is the touch target; the 31dp switch is visual only, and
-        // the row is announced as a switch with its checked state (one accessibility node).
-        sw.setClickable(false);
-        sw.setFocusable(false);
-        sw.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(host, info);
-                info.setClassName(android.widget.Switch.class.getName());
-                info.setCheckable(true);
-                info.setChecked(sw.isChecked());
-            }
-        });
-        return row;
-    }
-
-    /**
-     * Writes a boolean feature pref exactly like FeaturesFragment does: commit() to the
-     * companion's cache, make the file world-readable for XSharedPreferences on a cold IG start,
-     * and broadcast ACTION_UPDATE_PREF so a running Instagram applies it live.
-     */
-    private void setFeature(String key, boolean value) {
-        SharedPreferences.Editor editor = localCache.edit();
-        editor.putBoolean(key, value);
-        // Mirror FeaturesFragment's cascade: turning Reels back on also clears "except in DMs".
-        boolean cascade = !value && "disableReels".equals(key)
-                && localCache.getBoolean("disableReelsExceptDM", false);
-        if (cascade) editor.putBoolean("disableReelsExceptDM", false);
-        editor.commit();
-        makeLocalCacheWorldReadable();
-
-        sendPrefBroadcast(key, value);
-        if (cascade) sendPrefBroadcast("disableReelsExceptDM", false);
-    }
-
-    private void sendPrefBroadcast(String key, boolean value) {
-        Intent intent = new Intent("io.github.somilkhan.instaeclipse2.ACTION_UPDATE_PREF");
-        intent.putExtra("key", key);
-        intent.putExtra("value", value);
-        io.github.somilkhan.instaeclipse2.utils.core.CommonUtils.broadcastToInstagram(requireContext(), intent);
-    }
-
-    private void makeLocalCacheWorldReadable() {
-        try {
-            java.io.File prefsFile = new java.io.File(
-                    requireContext().getApplicationInfo().dataDir + "/shared_prefs/" + PREFS_NAME + ".xml");
-            prefsFile.setReadable(true, false);
-        } catch (Throwable ignored) { }
-    }
-
-    private void showEditShortcutsDialog() {
-        final List<String> current = getPinnedKeys();
-        final String[] labels = new String[CATALOG.size()];
-        final boolean[] checked = new boolean[CATALOG.size()];
-        for (int i = 0; i < CATALOG.size(); i++) {
-            labels[i] = getString(CATALOG.get(i).labelRes);
-            checked[i] = current.contains(CATALOG.get(i).key);
-        }
-
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.home_shortcuts_dialog_title)
-                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> {
-                    if (isChecked) {
-                        int count = 0;
-                        for (boolean b : checked) if (b) count++;
-                        if (count > MAX_PINNED) {
-                            checked[which] = false;
-                            ((AlertDialog) dialog).getListView().setItemChecked(which, false);
-                            io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(requireContext(),
-                                    getString(R.string.home_shortcuts_limit, MAX_PINNED), Toast.LENGTH_SHORT).show();
-                        }
-                    }
-                })
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    // Keep the existing order for shortcuts that stay pinned, append new ones.
-                    List<String> result = new ArrayList<>();
-                    for (String key : current) {
-                        int idx = indexOfShortcut(key);
-                        if (idx >= 0 && checked[idx]) result.add(key);
-                    }
-                    for (int i = 0; i < CATALOG.size(); i++) {
-                        String key = CATALOG.get(i).key;
-                        if (checked[i] && !result.contains(key) && result.size() < MAX_PINNED) result.add(key);
-                    }
-                    localCache.edit().putString(PREF_PINNED, String.join(",", result)).commit();
-                    makeLocalCacheWorldReadable();
-                    renderShortcuts();
-                })
-                .setNegativeButton(R.string.ig_dialog_cancel, null)
-                .show();
-    }
-
-    private static int indexOfShortcut(String key) {
-        for (int i = 0; i < CATALOG.size(); i++) if (CATALOG.get(i).key.equals(key)) return i;
-        return -1;
-    }
-
-    // =========================================================
     // STYLE HELPERS
     // =========================================================
 
@@ -705,289 +442,4 @@ public class HomeFragment extends Fragment {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
     }
 
-    // =========================================================
-    // CONTRIBUTORS
-    // =========================================================
-
-    private void setupContributorsAndSpecialThanks(View rootView) {
-        HorizontalScrollView contributorsScroll = rootView.findViewById(R.id.contributors_scroll);
-        HorizontalScrollView specialThanksScroll = rootView.findViewById(R.id.special_thanks_scroll);
-        LinearLayout contributorsContainer = rootView.findViewById(R.id.contributors_container);
-        LinearLayout specialThanksContainer = rootView.findViewById(R.id.special_thanks_container);
-
-        List<Contributor> contributors = Arrays.asList(
-                // Eclipse 2 maintainer, then the original InstaEclipse author.
-                new Contributor("somilkhan", "https://github.com/somilkhan", null, null),
-                new Contributor("ReSo7200", "https://github.com/ReSo7200", "https://linkedin.com/in/abdalhaleem-altamimi", null),
-                new Contributor("swakwork", "https://github.com/swakwork", null, null),
-                new Contributor("isma3iloiso", "https://github.com/isma3iloiso", null, null),
-                new Contributor("Placeholder6", "https://github.com/Placeholder6", null, null),
-                new Contributor("frknkrc44", "https://github.com/frknkrc44", null, null),
-                new Contributor("BrianML", "https://github.com/brianml31", null, "https://t.me/instamoon_channel"),
-                new Contributor("silvzr", "https://github.com/silvzr", null, null),
-                new Contributor("oct", "https://github.com/oct888", null, null),
-                new Contributor("HalfManBear", "https://github.com/halfmanbear", null, null),
-                new Contributor("ar5to", "https://github.com/ar5to", null, "https://t.me/ar5to"),
-                new Contributor("particle-box", "https://github.com/particle-box", null, null),
-                new Contributor("rsr", null, null, "https://t.me/rsr1337"),
-                // Merged-PR authors that were missing from this list.
-                new Contributor("akifakif32", "https://github.com/akifakif32", null, null),
-                new Contributor("HackZy01", "https://github.com/HackZy01", null, null),
-                new Contributor("Xiddoc", "https://github.com/Xiddoc", null, null),
-                new Contributor("GlitchDaBest", "https://github.com/GlitchDaBest", null, null),
-                new Contributor("NicKz101", "https://github.com/NicKz101", null, null),
-                new Contributor("HcNguyen111", "https://github.com/HcNguyen111", null, null),
-                new Contributor("Lxchoooo", "https://github.com/Lxchoooo", null, null),
-                new Contributor("EscapeA", "https://github.com/EscapeA", null, null),
-                new Contributor("Figim", "https://github.com/Figim", null, null),
-                new Contributor("oka1da", "https://github.com/oka1da", null, null),
-                new Contributor("uurcan7", "https://github.com/uurcan7", null, null),
-                new Contributor("zarzet", "https://github.com/zarzet", null, null),
-                new Contributor("xxOrdulu52xx", "https://github.com/xxOrdulu52xx", null, null),
-                new Contributor("dpwbusr", "https://github.com/dpwbusr", null, null),
-                new Contributor("d9k6s", "https://github.com/d9k6s", null, null),
-                new Contributor("izadiegizabal", "https://github.com/izadiegizabal", null, null),
-                new Contributor("b4lol", "https://github.com/b4lol", null, null)
-        );
-
-        List<Contributor> specialThanks = Arrays.asList(
-                new Contributor("xHookman", "https://github.com/xHookman", null, null),
-                new Contributor("Bluepapilte", null, null, "https://t.me/instasmashrepo"),
-                new Contributor("BdrcnAYYDIN", null, null, "https://t.me/BdrcnAYYDIN"),
-                new Contributor("Amàzing World", null, null, null)
-        );
-
-        // Inflate each list twice so the loop restarts seamlessly
-        inflateCards(contributors, contributorsContainer);
-        inflateCards(contributors, contributorsContainer);
-        inflateCards(specialThanks, specialThanksContainer);
-        inflateCards(specialThanks, specialThanksContainer);
-
-        // Start infinite scroll once layout is complete
-        contributorsContainer.getViewTreeObserver().addOnGlobalLayoutListener(
-                new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override
-                    public void onGlobalLayout() {
-                        contributorsContainer.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                        int halfWidth = contributorsContainer.getWidth() / 2;
-                        contributorsScroller = new AutoScroller(contributorsScroll, halfWidth);
-                        contributorsScroller.attachTouchPause();
-                        if (isResumed()) contributorsScroller.start();
-                    }
-                });
-
-        specialThanksContainer.getViewTreeObserver().addOnGlobalLayoutListener(
-                new ViewTreeObserver.OnGlobalLayoutListener() {
-                    @Override
-                    public void onGlobalLayout() {
-                        specialThanksContainer.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                        int halfWidth = specialThanksContainer.getWidth() / 2;
-                        specialThanksScroller = new AutoScroller(specialThanksScroll, halfWidth);
-                        specialThanksScroller.attachTouchPause();
-                        if (isResumed()) specialThanksScroller.start();
-                    }
-                });
-    }
-
-    /**
-     * Continuous, seamless loop scroller for a duplicated-content HorizontalScrollView. It advances
-     * the scroll by a fixed speed every animation frame, reading the LIVE scroll position and
-     * wrapping it modulo one copy's width — so after a user drag it simply continues from wherever
-     * the finger left off (the content is duplicated, so the wrap is invisible). Momentum fling is
-     * disabled on the view (LoopScrollView), which is what removes the old snap-back / random jump.
-     */
-    private final class AutoScroller implements android.view.Choreographer.FrameCallback {
-        /** Off-screen (scrolled away, other tab, screen off): check again at this low rate. */
-        private static final long OFFSCREEN_POLL_MS = 300L;
-        private final HorizontalScrollView sv;
-        private final int halfWidth;
-        private final float stepPxPerNs;
-        private final android.graphics.Rect visible = new android.graphics.Rect();
-        private boolean running;
-        private boolean paused;
-        private long lastFrameNs;
-        /** Exact (sub-pixel) loop position; scrollX is its integer part. */
-        private float pos = -1f;
-
-        AutoScroller(HorizontalScrollView sv, int halfWidth) {
-            this.sv = sv;
-            this.halfWidth = halfWidth;
-            this.stepPxPerNs = SCROLL_SPEED_DP_PER_SEC * getResources().getDisplayMetrics().density / 1e9f;
-        }
-
-        void start() {
-            if (running || halfWidth <= 0 || !autoScrollEnabled) return;
-            // Reduce motion / TalkBack: the strip stays still and scrolls only by hand.
-            if (io.github.somilkhan.instaeclipse2.ui.glass.Motion.reduceMotion() || touchExploring()) return;
-            running = true;
-            lastFrameNs = 0;
-            pos = -1f;
-            android.view.Choreographer.getInstance().postFrameCallbackDelayed(this,
-                    sv.getScrollX() == 0 ? AUTO_SCROLL_DELAY_MS : 0L);
-        }
-
-        private boolean touchExploring() {
-            android.view.accessibility.AccessibilityManager am = (android.view.accessibility.AccessibilityManager)
-                    sv.getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
-            return am != null && am.isTouchExplorationEnabled();
-        }
-
-        void stop() {
-            running = false;
-            android.view.Choreographer.getInstance().removeFrameCallback(this);
-            setFraction(0f);
-        }
-
-        private void setFraction(float f) {
-            View child = sv.getChildCount() > 0 ? sv.getChildAt(0) : null;
-            if (child != null && child.getTranslationX() != -f) child.setTranslationX(-f);
-        }
-
-        @Override
-        public void doFrame(long now) {
-            if (!running) return;
-            android.view.Choreographer ch = android.view.Choreographer.getInstance();
-            // Nothing to animate while the strip is off screen: don't keep the app drawing at the
-            // display's full refresh rate (120 Hz on most phones) for an invisible carousel.
-            if (!sv.isShown() || !sv.getGlobalVisibleRect(visible)) {
-                lastFrameNs = 0;
-                ch.postFrameCallbackDelayed(this, OFFSCREEN_POLL_MS);
-                return;
-            }
-            if (lastFrameNs == 0) lastFrameNs = now;
-            // Clamp so a long pause (GC, background) doesn't make the strip jump.
-            long dt = Math.min(now - lastFrameNs, 50_000_000L);
-            lastFrameNs = now;
-            if (!paused && halfWidth > 0) {
-                if (pos < 0f || Math.abs(pos - sv.getScrollX()) >= 1f) pos = sv.getScrollX();
-                pos = (pos + stepPxPerNs * dt) % halfWidth;
-                int x = (int) pos;
-                if (sv.getScrollX() != x) sv.scrollTo(x, 0);
-                // Sub-pixel remainder as a translation: a constant-speed glide instead of the
-                // 0/1/2 px steps integer scrolling produces at high refresh rates.
-                setFraction(pos - x);
-            }
-            ch.postFrameCallback(this);
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        void attachTouchPause() {
-            sv.setOnTouchListener((v, event) -> {
-                switch (event.getAction()) {
-                    case MotionEvent.ACTION_DOWN:
-                    case MotionEvent.ACTION_MOVE:
-                        paused = true;      // let the user drag freely
-                        setFraction(0f);
-                        pos = -1f;
-                        break;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                        paused = false;     // resume from the live position (no fling to fight)
-                        lastFrameNs = 0;
-                        pos = -1f;
-                        break;
-                }
-                return false; // keep normal drag handling
-            });
-        }
-    }
-
-    private void inflateCards(List<Contributor> list, LinearLayout container) {
-        for (Contributor c : list) {
-            View v = LayoutInflater.from(getContext()).inflate(R.layout.contributor_card, container, false);
-            setupContributorCard(v, c);
-            container.addView(v);
-        }
-    }
-
-    private void setupContributorCard(View view, Contributor contributor) {
-        TextView nameTextView = view.findViewById(R.id.contributor_name);
-        nameTextView.setText(contributor.name());
-
-        // Monogram avatar: first letter on a per-name coloured circle.
-        TextView avatar = view.findViewById(R.id.contributor_avatar);
-        if (avatar != null) {
-            String name = contributor.name() == null ? "" : contributor.name().trim();
-            String initial = "?";
-            for (int i = 0; i < name.length(); i++) {
-                char ch = name.charAt(i);
-                if (Character.isLetterOrDigit(ch)) { initial = String.valueOf(Character.toUpperCase(ch)); break; }
-            }
-            // Neutral monogram (one-accent palette): tertiary fill + secondary-label initial.
-            int color = colorRes(R.color.ie_fill_tertiary);
-            avatar.setTextColor(colorRes(R.color.ie_on_surface_variant));
-            android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
-            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            circle.setColor(color);
-            avatar.setText(initial);
-            avatar.setBackground(circle);
-        }
-
-        // Overlay the GitHub profile photo when the contributor has a GitHub link — github.com/<user>.png
-        // resolves to their avatar. On no-link/failure the monogram above stays visible.
-        ImageView avatarImg = view.findViewById(R.id.contributor_avatar_img);
-        if (avatarImg != null) {
-            avatarImg.setVisibility(View.GONE); // reset (fresh inflate, but be safe)
-            String gh = contributor.githubUrl();
-            if (gh != null && !gh.trim().isEmpty()) {
-                String u = gh.trim();
-                if (u.endsWith("/")) u = u.substring(0, u.length() - 1);
-                io.github.somilkhan.instaeclipse2.utils.ui.AvatarLoader.loadCircular(u + ".png?size=144", avatarImg);
-            }
-        }
-
-        ImageButton githubButton = view.findViewById(R.id.github_button);
-        if (contributor.githubUrl() != null) {
-            githubButton.setVisibility(View.VISIBLE);
-            githubButton.setOnClickListener(v -> openLink(contributor.githubUrl()));
-        } else {
-            githubButton.setVisibility(View.GONE);
-        }
-
-        ImageButton linkedinButton = view.findViewById(R.id.linkedin_button);
-        if (contributor.linkedinUrl() != null) {
-            linkedinButton.setVisibility(View.VISIBLE);
-            linkedinButton.setOnClickListener(v -> openLink(contributor.linkedinUrl()));
-        } else {
-            linkedinButton.setVisibility(View.GONE);
-        }
-
-        ImageButton telegramButton = view.findViewById(R.id.telegram_button);
-        if (contributor.telegramUrl() != null) {
-            telegramButton.setVisibility(View.VISIBLE);
-            telegramButton.setOnClickListener(v -> openLink(contributor.telegramUrl()));
-        } else {
-            telegramButton.setVisibility(View.GONE);
-        }
-    }
-
-    private void showDetectedVersionsDialog(PackageManager pm) {
-        String[] labels = new String[installedPackages.size()];
-        for (int i = 0; i < installedPackages.size(); i++) {
-            String pkg = installedPackages.get(i);
-            String version = "?";
-            try { version = pm.getPackageInfo(pkg, 0).versionName; }
-            catch (PackageManager.NameNotFoundException ignored) { }
-            labels[i] = CommonUtils.getVariantLabel(pkg) + "  —  v" + version;
-        }
-
-        int currentIndex = installedPackages.indexOf(activePackage);
-        final int[] selectedIndex = {currentIndex};
-
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                .setTitle("Detected versions")
-                .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> selectedIndex[0] = which)
-                .setPositiveButton("Use this", (dialog, which) -> {
-                    String chosen = installedPackages.get(selectedIndex[0]);
-                    if (!chosen.equals(activePackage)) {
-                        bindPackageActions(pm, chosen);
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void openLink(String url) {
-        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-    }
 }

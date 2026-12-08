@@ -23,12 +23,16 @@
     </FrameLayout>
 
     <!-- Compact title: invisible over the large title, fades in once it scrolls underneath. -->
+    <!-- v12: no app-name title at the top — the compact bar is hidden too. The app
+         name stays only in the small version line at the bottom of Home and in
+         the launcher name. -->
     <FrameLayout
         android:id="@+id/top_app_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:alpha="0"
+        android:visibility="gone"
         android:importantForAccessibility="no">
 
         <TextView

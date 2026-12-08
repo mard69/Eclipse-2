@@ -42,7 +42,6 @@ public class CompanionA11yAuditTest {
     static final boolean STRICT = true;
 
     @Before public void setUp() {
-        io.github.somilkhan.instaeclipse2.fragments.HomeFragment.autoScrollEnabled = false;
         MainActivity.prewarmTabs = false;
         org.robolectric.shadows.ShadowChoreographer.setPaused(true);
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16));

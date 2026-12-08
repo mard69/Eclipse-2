@@ -46,7 +46,6 @@ public class CompanionFeaturesTest {
     @Before public void setup() {
         MainActivity.prewarmTabs = false;
         MainActivity.startupEntranceEnabled = false;
-        HomeFragment.autoScrollEnabled = false;
         org.robolectric.shadows.ShadowChoreographer.setPaused(true);
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         ScreenshotSupport.installFakeInstagram();
@@ -56,7 +55,6 @@ public class CompanionFeaturesTest {
         if (controller != null) controller.pause().stop().destroy();
         MainActivity.prewarmTabs = true;
         MainActivity.startupEntranceEnabled = true;
-        HomeFragment.autoScrollEnabled = true;
     }
 
     @Test public void switchIsStagedThenApplyPersistsAndSendsTheUpdate() {
@@ -146,35 +144,22 @@ public class CompanionFeaturesTest {
         assertEquals(a.getString(R.string.ig_dialog_menu_downloader), title.getText().toString());
     }
 
-    @Test public void gridChoiceIsPersistedAndSurvivesRecreation() {
+    @Test public void featuresAreAlwaysAList() {
+        // v12 Apple Settings style: the List/Grid toggle is gone — Features is
+        // always a single list, and that survives recreation.
         FeaturesFragment f = features();
         assertFalse(hasTile(list(f)));
-        f.requireView().findViewById(R.id.btn_view_grid).performClick();
-        idle();
-        assertTrue(uiPrefs().getBoolean(DialogUtils.MENU_GRID, false));
-        assertTrue(f.requireView().findViewById(R.id.btn_view_grid).isSelected());
-        RecyclerView list = list(f);
-        assertTrue(hasTile(list));
-        assertTwoTilesShareARow(list);
+        assertNull("no list/grid toggle in v12", f.requireView().findViewById(R.id.btn_view_grid));
+        assertNull("no list/grid toggle in v12", f.requireView().findViewById(R.id.btn_view_list));
 
         recreate();
         idle();
-        f = currentFeatures();
-        assertTrue("Grid survives recreation", hasTile(list(f)));
-        assertTrue(f.requireView().findViewById(R.id.btn_view_grid).isSelected());
+        assertFalse("list survives recreation", hasTile(list(currentFeatures())));
+        assertNull(f.requireView().findViewById(R.id.btn_view_grid));
 
-        // A tile still opens its section; sections themselves stay a list.
-        openSection(f, R.string.ig_dialog_menu_downloader);
-        assertFalse(hasTile(list(f)));
-        f.requireView().findViewById(R.id.btn_back).performClick();
-        idle();
-
-        f.requireView().findViewById(R.id.btn_view_list).performClick();
-        idle();
-        assertFalse(uiPrefs().getBoolean(DialogUtils.MENU_GRID, true));
-        recreate();
-        idle();
-        assertFalse("List survives recreation", hasTile(list(currentFeatures())));
+        // Sections themselves stay a list.
+        openSection(currentFeatures(), R.string.ig_dialog_menu_downloader);
+        assertFalse(hasTile(list(currentFeatures())));
     }
 
     // ---- helpers ----

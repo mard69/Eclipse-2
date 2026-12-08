@@ -29,6 +29,6 @@
     <string name="patch_diagnostics_title">Patch diagnostics</string>
     <string name="patch_diagnostics_running">Testing patches inside Instagram…</string>
     <string name="patch_diagnostics_no_instagram">Install or start Instagram first, then run diagnostics again.</string>
-    <string name="patch_diagnostics_no_reply">Instagram did not reply. Force-stop and restart Instagram with Eclipse 2 enabled, then try again.</string>
+    <string name="patch_diagnostics_no_reply">Instagram did not reply. Force-stop and restart Instagram with Insta Eclipse enabled, then try again.</string>
     <string name="patch_diagnostics_copied">Diagnostic report copied</string>
 </resources>

@@ -233,7 +233,7 @@ public final class CompanionEntrance {
             this.cy = cy;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.5f * density);
-            paint.setColor(0xFFFF5F45);
+            paint.setColor(0xFF0A84FF);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 

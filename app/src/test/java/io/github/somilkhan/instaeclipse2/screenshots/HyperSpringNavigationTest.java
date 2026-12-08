@@ -52,7 +52,6 @@ public class HyperSpringNavigationTest {
     @Before public void setup() {
         MainActivity.prewarmTabs = false;
         MainActivity.startupEntranceEnabled = false;
-        HomeFragment.autoScrollEnabled = false;
         org.robolectric.shadows.ShadowChoreographer.setPaused(true);
         org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         durationScale(1f);
@@ -64,7 +63,6 @@ public class HyperSpringNavigationTest {
         durationScale(1f);
         MainActivity.prewarmTabs = true;
         MainActivity.startupEntranceEnabled = true;
-        HomeFragment.autoScrollEnabled = true;
     }
 
     private MainActivity activity() {
@@ -213,11 +211,13 @@ public class HyperSpringNavigationTest {
         assertEquals(Lifecycle.State.RESUMED, logs.getLifecycle().getCurrentState());
     }
 
-    @Test public void companionUsesCurrentReferencePaletteEvenWithLightDeviceQualifier() {
+    @Test public void companionUsesAppleSettingsPaletteEvenWithLightDeviceQualifier() {
         MainActivity a = activity();
-        assertEquals(Color.BLACK, a.getResources().getColor(R.color.ie_mesh_base, a.getTheme()));
-        assertEquals(0xFFFF5F45, a.getResources().getColor(R.color.ie_primary, a.getTheme()));
-        assertEquals(0xFF0E0E10, a.getResources().getColor(R.color.ie_glass_fill, a.getTheme()));
+        // v12 Apple Settings palette (light, the test qualifier has no night mode):
+        // grouped background #F2F2F7, blue accent #007AFF, white cards.
+        assertEquals(0xFFF2F2F7, a.getResources().getColor(R.color.ie_mesh_base, a.getTheme()));
+        assertEquals(0xFF007AFF, a.getResources().getColor(R.color.ie_primary, a.getTheme()));
+        assertEquals(0xFFFFFFFF, a.getResources().getColor(R.color.ie_glass_fill, a.getTheme()));
     }
 
     @Test public void featureDetailsOpensEclipseBottomSheetWithClearMeaningsAndFeatureRows() {

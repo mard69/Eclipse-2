@@ -1,9 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- app wide -->
-    <string name="app_name">Eclipse 2</string>
+    <string name="app_name">Insta Eclipse</string>
     <string name="home_compat_tested" tools:ignore="MissingTranslation">Device-tested version</string>
     <string name="home_compat_checked_offline" tools:ignore="MissingTranslation">Checked offline</string>
-    <string name="home_compat_msg_checked_offline" tools:ignore="MissingTranslation">Eclipse 2 %3$s\'s hooks were checked offline on this exact Instagram version (%1$s): every lookup was run against this APK with the hook checker. It has not been tested on a device yet, so a feature can still misbehave. If something breaks, look for ❌ lines in Logs.</string>
+    <string name="home_compat_msg_checked_offline" tools:ignore="MissingTranslation">Insta Eclipse %3$s\'s hooks were checked offline on this exact Instagram version (%1$s): every lookup was run against this APK with the hook checker. It has not been tested on a device yet, so a feature can still misbehave. If something breaks, look for ❌ lines in Logs.</string>
     <string name="home_compat_untested_build" tools:ignore="MissingTranslation">Unchecked build</string>
     <string name="home_compat_newer" tools:ignore="MissingTranslation">Newer than checked</string>
     <string name="home_compat_newer_alpha" tools:ignore="MissingTranslation">Alpha build, unchecked</string>
@@ -11,15 +11,15 @@
     <string name="home_compat_unknown" tools:ignore="MissingTranslation">Version not recognised</string>
     <string name="home_compat_value" tools:ignore="MissingTranslation">Checked: %1$s</string>
     <string name="home_compat_dialog_title" tools:ignore="MissingTranslation">Instagram %1$s</string>
-    <string name="home_compat_msg_tested" tools:ignore="MissingTranslation">Eclipse 2 %3$s was tested on a device with this exact Instagram version (%1$s). Every hook should load.</string>
-    <string name="home_compat_msg_untested_build" tools:ignore="MissingTranslation">You have %1$s. Eclipse 2 %3$s was checked on %2$s, the same major version, so most features should work. If something breaks, look for ❌ lines in Logs.</string>
-    <string name="home_compat_msg_newer" tools:ignore="MissingTranslation">You have %1$s, which is newer than the versions Eclipse 2 %3$s was checked on (newest stable: %2$s). Instagram changes its code with every update, so some features may not load until Eclipse 2 is updated. Lines marked ❌ in Logs show which ones.\n\nFor the best results, install %2$s.</string>
-    <string name="home_compat_msg_newer_alpha" tools:ignore="MissingTranslation">You have %1$s, an alpha build from the Play Store testing programme. It is newer than the versions Eclipse 2 %3$s was checked on (newest alpha: %2$s), and alpha builds change every few days, so some features may not load. Lines marked ❌ in Logs show which ones.\n\nFor the best results, install %2$s.</string>
-    <string name="home_compat_msg_older" tools:ignore="MissingTranslation">You have %1$s, which is older than the versions Eclipse 2 %3$s was checked on. Some features may not load. Install %2$s for the best results.</string>
-    <string name="home_compat_msg_unknown" tools:ignore="MissingTranslation">Eclipse 2 %3$s couldn\'t read the Instagram version (%1$s). It was checked on %2$s.</string>
+    <string name="home_compat_msg_tested" tools:ignore="MissingTranslation">Insta Eclipse %3$s was tested on a device with this exact Instagram version (%1$s). Every hook should load.</string>
+    <string name="home_compat_msg_untested_build" tools:ignore="MissingTranslation">You have %1$s. Insta Eclipse %3$s was checked on %2$s, the same major version, so most features should work. If something breaks, look for ❌ lines in Logs.</string>
+    <string name="home_compat_msg_newer" tools:ignore="MissingTranslation">You have %1$s, which is newer than the versions Insta Eclipse %3$s was checked on (newest stable: %2$s). Instagram changes its code with every update, so some features may not load until Insta Eclipse is updated. Lines marked ❌ in Logs show which ones.\n\nFor the best results, install %2$s.</string>
+    <string name="home_compat_msg_newer_alpha" tools:ignore="MissingTranslation">You have %1$s, an alpha build from the Play Store testing programme. It is newer than the versions Insta Eclipse %3$s was checked on (newest alpha: %2$s), and alpha builds change every few days, so some features may not load. Lines marked ❌ in Logs show which ones.\n\nFor the best results, install %2$s.</string>
+    <string name="home_compat_msg_older" tools:ignore="MissingTranslation">You have %1$s, which is older than the versions Insta Eclipse %3$s was checked on. Some features may not load. Install %2$s for the best results.</string>
+    <string name="home_compat_msg_unknown" tools:ignore="MissingTranslation">Insta Eclipse %3$s couldn\'t read the Instagram version (%1$s). It was checked on %2$s.</string>
     <string name="home_compat_get_tested" tools:ignore="MissingTranslation">Get %1$s</string>
     <string name="legacy_module_title" tools:ignore="MissingTranslation">Old InstaEclipse is installed</string>
-    <string name="legacy_module_message" tools:ignore="MissingTranslation">The original InstaEclipse module (ps.reso.instaeclipse) is still installed. If it is enabled in LSPosed next to Eclipse 2, both hook Instagram at the same time: features run twice, Instagram starts slower, and the log fills with errors from the old hooks.\n\nUninstall it (or disable it in LSPosed), keep only Eclipse 2 scoped to Instagram, then force-stop Instagram.</string>
+    <string name="legacy_module_message" tools:ignore="MissingTranslation">The original InstaEclipse module (ps.reso.instaeclipse) is still installed. If it is enabled in LSPosed next to Insta Eclipse, both hook Instagram at the same time: features run twice, Instagram starts slower, and the log fills with errors from the old hooks.\n\nUninstall it (or disable it in LSPosed), keep only Insta Eclipse scoped to Instagram, then force-stop Instagram.</string>
     <string name="legacy_module_uninstall" tools:ignore="MissingTranslation">Open its app info</string>
     <string name="version" translatable="false">v0.8.4</string>
     <string name="home">Home</string>
@@ -164,7 +164,7 @@
     <!-- ================================================================ -->
 
     <!-- Common -->
-    <string name="ig_dialog_title" translatable="false">Eclipse 2 🌘</string>
+    <string name="ig_dialog_title" translatable="false">Insta Eclipse</string>
     <string name="ig_dialog_subtitle">Tap a section to configure</string>
     <string name="ig_dialog_close">Close</string>
     <string name="ig_dialog_enable_disable_all">Enable/Disable All</string>
@@ -190,7 +190,7 @@
     <string name="logging_clear">Clear</string>
     <string name="logging_copy">Copy</string>
     <string name="logging_copied">Copied to clipboard</string>
-    <string name="logging_companion">Eclipse 2</string>
+    <string name="logging_companion">Insta Eclipse</string>
     <string name="logging_instagram">Instagram</string>
     <string name="logging_instagram_timeout">Instagram did not respond in time. Showing companion logs only.</string>
     <string name="logging_no_target">Install a supported Instagram app first.</string>
@@ -279,9 +279,9 @@
     <string name="ig_dialog_dev_remove_build_expired">Remove Build Expired Popup</string>
     <string name="ig_dialog_clear_cache">Clear Hooks Cache</string>
     <string name="ig_dialog_section_clear_cache">Clear Hooks Cache</string>
-    <string name="ig_dialog_clear_cache_message">⚠️ This will force Eclipse 2 to re-scan Instagram on next launch. The app will restart.</string>
+    <string name="ig_dialog_clear_cache_message">⚠️ This will force Insta Eclipse to re-scan Instagram on next launch. The app will restart.</string>
     <string name="ig_dialog_clear_cache_now">Clear Cache &amp; Restart</string>
-    <string name="ig_dialog_unable_open_ui">Unable to open Eclipse 2 UI.</string>
+    <string name="ig_dialog_unable_open_ui">Unable to open Insta Eclipse UI.</string>
     <string name="ig_dialog_instagram_not_ready">Instagram is not open or ready.</string>
     <string name="ig_dialog_mc_overrides_not_found">mc_overrides.json not found.</string>
     <string name="ig_dialog_failed_read_config">Failed to read config: %1$s</string>
@@ -322,20 +322,20 @@
     <string name="ig_locked_coll_unlock">Unlock this collection</string>
     <string name="ig_locked_coll_locked">Collection locked: it will ask for your passcode</string>
     <string name="ig_locked_coll_unlocked">Collection unlocked</string>
-    <string name="ig_locked_coll_need_passcode">Set a passcode first: Eclipse 2 settings in Instagram, Lock</string>
+    <string name="ig_locked_coll_need_passcode">Set a passcode first: Insta Eclipse settings in Instagram, Lock</string>
     <string name="ig_saved_on_profile">Saved button on your profile (restart Instagram)</string>
     <string name="ig_saved_on_profile_button">Saved</string>
     <string name="ig_nav_tab_search">Search</string>
     <string name="ig_nav_tab_order">Tab order</string>
     <string name="ig_nav_tab_order_hint">Use the arrows to reorder the bottom bar. Hidden tabs keep their place. Takes effect when you return to Instagram.</string>
     <string name="ig_nav_tab_order_reset">Reset</string>
-    <string name="share_dl_label">Download with Eclipse 2</string>
+    <string name="share_dl_label">Download with Insta Eclipse</string>
     <string name="share_dl_no_link">No Instagram post or reel link found</string>
     <string name="share_dl_no_instagram">Instagram is not installed</string>
-    <string name="ig_share_dl_loading">Eclipse 2: loading the post to download…</string>
-    <string name="ig_share_dl_saving">Eclipse 2: saving %1$d file(s)…</string>
-    <string name="ig_share_dl_not_found">Eclipse 2: could not load that post</string>
-    <string name="ig_thread_menu">Eclipse 2 chat actions</string>
+    <string name="ig_share_dl_loading">Insta Eclipse: loading the post to download…</string>
+    <string name="ig_share_dl_saving">Insta Eclipse: saving %1$d file(s)…</string>
+    <string name="ig_share_dl_not_found">Insta Eclipse: could not load that post</string>
+    <string name="ig_thread_menu">Insta Eclipse chat actions</string>
     <string name="ig_unsent_messages">Unsent messages</string>
     <string name="ig_hide_chat_toggle">Hide / unhide chat</string>
     <string name="ig_chat_export_working">Exporting loaded messages…</string>
@@ -401,11 +401,11 @@
     <string name="ig_toast_audio_saved">Audio saved</string>
     <string name="ig_dialog_misc_hide_chats">Hide Specific Chats</string>
     <string name="ig_hide_chats_manage">Manage hidden chats</string>
-    <string name="ig_hide_chats_empty">No hidden chats. Open a chat, tap the Eclipse 2 button in its header and choose Hide / unhide chat.</string>
+    <string name="ig_hide_chats_empty">No hidden chats. Open a chat, tap the Insta Eclipse button in its header and choose Hide / unhide chat.</string>
     <string name="ig_hide_chats_unhide">Unhide</string>
-    <string name="ig_hide_chats_hint">To hide a chat, open it, tap the Eclipse 2 button in the chat header and choose Hide / unhide chat.</string>
-    <string name="ig_lock_passcode_hint">Set your passcode from inside Instagram (open the Eclipse 2 menu → Lock).</string>
-    <string name="ig_theme_font_hint">Pick your font &amp; emoji files from inside Instagram (Eclipse 2 menu → Custom Theme).</string>
+    <string name="ig_hide_chats_hint">To hide a chat, open it, tap the Insta Eclipse button in the chat header and choose Hide / unhide chat.</string>
+    <string name="ig_lock_passcode_hint">Set your passcode from inside Instagram (open the Insta Eclipse menu → Lock).</string>
+    <string name="ig_theme_font_hint">Pick your font &amp; emoji files from inside Instagram (Insta Eclipse menu → Custom Theme).</string>
     <string name="ig_hide_chat_hidden">Chat hidden — it will disappear from your inbox</string>
     <string name="ig_hide_chat_unhidden">Chat unhidden</string>
     <string name="ig_hide_chat_no_thread">Couldn\'t identify this chat</string>
@@ -458,8 +458,8 @@
     <string name="ig_bulk_unsend_go">Unsend</string>
     <string name="ig_bulk_unsend_done">Unsent %1$d message(s)</string>
     <string name="ig_bulk_unsend_unavailable">Bulk unsend is not available on this Instagram version</string>
-    <string name="ig_downloader_folder_hint">Set the folder from the Eclipse 2 app</string>
-    <string name="lock_code_set_in_ig">Set it inside Instagram: Eclipse 2 menu &gt; Lock. Tap to open Instagram.</string>
+    <string name="ig_downloader_folder_hint">Set the folder from the Insta Eclipse app</string>
+    <string name="lock_code_set_in_ig">Set it inside Instagram: Insta Eclipse menu &gt; Lock. Tap to open Instagram.</string>
     <string name="theme_set_light">Light mode themes</string>
     <string name="theme_set_dark">Dark mode themes</string>
     <string name="theme_light_same">Same theme as dark mode</string>
@@ -535,6 +535,15 @@
     <string name="ig_dialog_distraction_hide_notes_tray">Hide Notes in Messages</string>
     <string name="ig_dialog_downloader_voice">Download Voice Messages (long-press)</string>
     <string name="ig_dialog_downloader_dm_media">Download DM Photos &amp; Videos (long-press)</string>
+    <!-- v12 one-line descriptions, shown grey under each kept switch (Apple Settings style). -->
+    <string name="ie_desc_dm_media">Saves DM photos and videos when you tap Save.</string>
+    <string name="ie_desc_permanent_view">View-once photos stay in the chat as permanent photos.</string>
+    <string name="ie_desc_hide_notes">Hides the Notes row at the top of Messages.</string>
+    <string name="ie_desc_bypass_screenshot">Instagram is not told when you take a screenshot.</string>
+    <string name="ie_desc_allow_screenshots">Lets you take screenshots inside Instagram.</string>
+    <string name="ie_desc_hide_view_once">The sender is not told you opened a view-once photo.</string>
+    <string name="ie_desc_keep_disappearing">Disappearing messages stay in the chat.</string>
+    <string name="ie_desc_custom_theme">Applies your chosen colours inside Instagram.</string>
     <string name="ig_dialog_downloader_view_once">Download View-Once Photos &amp; Videos (long-press)</string>
     <string name="ig_view_once_download_row">Download view once</string>
     <string name="ig_dialog_downloader_view_once_auto">Auto-save View-Once Photos &amp; Videos on open</string>
@@ -688,12 +697,12 @@ Stay on this screen until it finishes.</string>
     <string name="ig_toast_downloading">Downloading…</string>
     <string name="ig_toast_downloading_video">Downloading video…</string>
     <string name="ig_toast_downloading_photo">Downloading photo…</string>
-    <string name="ig_toast_video_saved">Video saved to Eclipse 2 folder</string>
-    <string name="ig_toast_photo_saved">Photo saved to Eclipse 2 folder</string>
-    <string name="ig_toast_saved">Saved to Eclipse 2 folder</string>
+    <string name="ig_toast_video_saved">Video saved to Insta Eclipse folder</string>
+    <string name="ig_toast_photo_saved">Photo saved to Insta Eclipse folder</string>
+    <string name="ig_toast_saved">Saved to Insta Eclipse folder</string>
     <string name="ig_toast_download_failed">Download failed: %1$s</string>
     <string name="ig_toast_downloading_reel">Downloading reel…</string>
-    <string name="ig_toast_reel_saved">Reel saved to Eclipse 2 folder</string>
+    <string name="ig_toast_reel_saved">Reel saved to Insta Eclipse folder</string>
     <string name="ig_toast_reel_failed">Reel download failed: %1$s</string>
     <string name="ig_toast_reel_url_not_found">Reel URL not found</string>
     <string name="ig_toast_post_url_not_found">Post URL not found</string>
@@ -701,7 +710,7 @@ Stay on this screen until it finishes.</string>
     <string name="ig_toast_no_media">No media found</string>
     <string name="ig_toast_downloading_story_video">Downloading story video…</string>
     <string name="ig_toast_downloading_story_photo">Downloading story photo…</string>
-    <string name="ig_toast_story_saved">Story saved to Eclipse 2 folder</string>
+    <string name="ig_toast_story_saved">Story saved to Insta Eclipse folder</string>
     <string name="ig_toast_story_url_not_found">Story URL not found</string>
     <string name="ig_toast_downloading_profile_pic">Downloading profile picture…</string>
     <string name="ig_toast_profile_pic_saved">Profile picture saved!</string>
@@ -709,12 +718,12 @@ Stay on this screen until it finishes.</string>
     <string name="ig_toast_merging_video_audio">Merging video + audio…</string>
     <string name="ig_toast_downloading_n_items">Downloading %1$d items…</string>
     <string name="ig_toast_downloading_all_n_items">Downloading all %1$d items…</string>
-    <string name="ig_toast_all_items_saved">All %1$d items saved to Eclipse 2 folder</string>
+    <string name="ig_toast_all_items_saved">All %1$d items saved to Insta Eclipse folder</string>
     <string name="ig_toast_items_partial_saved">%1$d of %2$d items saved (%3$d failed)</string>
     <string name="ig_toast_no_reel_url_scroll">No reel URL found — scroll the reel first</string>
     <string name="ig_toast_no_download_folder">No download folder set</string>
     <string name="ig_toast_file_saved">Saved: %1$s</string>
-    <string name="ig_toast_features_loaded">Eclipse 2 Loaded 🎯</string>
+    <string name="ig_toast_features_loaded">Insta Eclipse Loaded 🎯</string>
 
     <!-- Downloader carousel UI -->
     <string name="ig_dl_title">Download</string>
@@ -767,7 +776,7 @@ Stay on this screen until it finishes.</string>
     <string name="ie_clone_trust_failed">Could not read a single signing key for this app</string>
     <string name="ie_crash_reports_section">Crash reports</string>
     <string name="ie_crash_reports">Save a report when Instagram crashes</string>
-    <string name="ie_crash_reports_hint">Java crashes are saved right away; native crashes and freezes (ANR) on the next Instagram start. Includes the stack trace and the last Eclipse 2 log lines.</string>
+    <string name="ie_crash_reports_hint">Java crashes are saved right away; native crashes and freezes (ANR) on the next Instagram start. Includes the stack trace and the last Insta Eclipse log lines.</string>
     <string name="ie_crash_folder_default">Folder: same as download folder</string>
     <string name="ie_crash_folder_reset">Use download folder</string>
     <string name="ie_crash_folder_updated">Crash report folder updated</string>
@@ -778,10 +787,10 @@ Stay on this screen until it finishes.</string>
     <string name="ie_pacing_stopped">Stopped after %1$d of %2$d</string>
     <string name="app_description">Enhance your Instagram experience</string>
     <string name="community_section">Community</string>
-    <string name="community_title">Support Eclipse 2</string>
-    <string name="community_body">A star on GitHub helps more people find Eclipse 2 and keeps the project going. Join the Telegram group for news, help and test builds.</string>
+    <string name="community_title">Support Insta Eclipse</string>
+    <string name="community_body">A star on GitHub helps more people find Insta Eclipse and keeps the project going. Join the Telegram group for news, help and test builds.</string>
     <string name="community_star">Star on GitHub</string>
-    <string name="community_star_cd">Star Eclipse 2 on GitHub</string>
+    <string name="community_star_cd">Star Insta Eclipse on GitHub</string>
     <string name="community_telegram">Join Telegram</string>
     <string name="community_no_browser">No app can open this link. It was copied to the clipboard.</string>
     <!-- Update manager (Requirement #6 / A11) -->
@@ -824,11 +833,11 @@ Stay on this screen until it finishes.</string>
     <string name="update_err_invalid">The downloaded file is not a valid APK. It was deleted.</string>
     <string name="update_err_package">The downloaded APK is a different app. It was deleted.</string>
     <string name="update_err_downgrade">The downloaded APK is not newer than the installed version. It was deleted.</string>
-    <string name="update_err_signature">The downloaded APK is not signed by the Eclipse 2 developer. It was deleted.</string>
+    <string name="update_err_signature">The downloaded APK is not signed by the Insta Eclipse developer. It was deleted.</string>
     <string name="update_err_host">The download tried to leave GitHub and was blocked.</string>
     <string name="update_err_no_installer">No app on this device can install APKs. Use the Releases page.</string>
     <string name="update_perm_title">Allow installing the update</string>
-    <string name="update_perm_message">Android needs your permission for Eclipse 2 to open the installer. Turn on \"Allow from this source\", then come back. Nothing is installed without your confirmation.</string>
+    <string name="update_perm_message">Android needs your permission for Insta Eclipse to open the installer. Turn on \"Allow from this source\", then come back. Nothing is installed without your confirmation.</string>
     <string name="update_perm_open">Open settings</string>
     <!-- In-Instagram menu redesign: full-page header, view toggle, bottom bar, section descriptions -->
     <string name="menu_support">Support</string>
