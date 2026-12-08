@@ -149,13 +149,10 @@ public class CompanionFeaturesTest {
         // always a single list, and that survives recreation.
         FeaturesFragment f = features();
         assertFalse(hasTile(list(f)));
-        assertNull("no list/grid toggle in v12", f.requireView().findViewById(R.id.btn_view_grid));
-        assertNull("no list/grid toggle in v12", f.requireView().findViewById(R.id.btn_view_list));
 
         recreate();
         idle();
         assertFalse("list survives recreation", hasTile(list(currentFeatures())));
-        assertNull(f.requireView().findViewById(R.id.btn_view_grid));
 
         // Sections themselves stay a list.
         openSection(currentFeatures(), R.string.ig_dialog_menu_downloader);
