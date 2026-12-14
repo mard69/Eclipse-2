@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -14,14 +15,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
-
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 
 import io.github.somilkhan.instaeclipse2.compat.XC_MethodHook;
 import io.github.somilkhan.instaeclipse2.compat.XposedBridge;
 import io.github.somilkhan.instaeclipse2.compat.XposedHelpers;
+import io.github.somilkhan.instaeclipse2.BuildConfig;
 import io.github.somilkhan.instaeclipse2.R;
+import io.github.somilkhan.instaeclipse2.utils.ipc.BrokerPayload;
 import io.github.somilkhan.instaeclipse2.Xposed.Module;
 import io.github.somilkhan.instaeclipse2.mods.devops.config.ConfigManager;
 import io.github.somilkhan.instaeclipse2.mods.ui.utils.BottomSheetHookUtil;
@@ -353,15 +356,32 @@ public class UIHookManager {
         BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override
             public void onReceive(android.content.Context ctx, Intent intent) {
-                String json = intent.getStringExtra("json_content");
-                try { io.github.somilkhan.instaeclipse2.utils.ipc.BrokerPayload.validateConfig(json); }
-                catch (IllegalArgumentException malformed) {
-                    ModuleLog.line("(Eclipse2|Config) Invalid or oversized configuration rejected");
+                String source = intent.getStringExtra("override_uri");
+                if (source == null) {
+                    String json = intent.getStringExtra("json_content");
+                    try {
+                        BrokerPayload.validateInlineOverrides(json);
+                        ConfigManager.importConfigFromJson(ctx, json);
+                    } catch (IllegalArgumentException malformed) {
+                        ModuleLog.line("(Eclipse2|Config) Invalid or oversized configuration rejected");
+                    }
                     return;
                 }
-                if (json != null && !json.isEmpty()) {
-                    ConfigManager.importConfigFromJson(ctx, json);
-                }
+                Uri uri = Uri.parse(source);
+                if (!"content".equals(uri.getScheme())
+                        || !(BuildConfig.APPLICATION_ID + ".overrides").equals(uri.getAuthority())) return;
+                PendingResult pending = goAsync();
+                new Thread(() -> {
+                    try (InputStream input = ctx.getContentResolver().openInputStream(uri)) {
+                        ConfigManager.importConfigFromJson(ctx, BrokerPayload.readOverrides(input));
+                    } catch (Exception failed) {
+                        new Handler(Looper.getMainLooper()).post(() ->
+                                io.github.somilkhan.instaeclipse2.utils.toast.IeToast.makeText(ctx.getApplicationContext(),
+                                        I18n.t(ctx, R.string.ig_toast_config_import_failed), Toast.LENGTH_LONG).show());
+                    } finally {
+                        pending.finish();
+                    }
+                }, "EclipseConfigRead").start();
             }
         };
         io.github.somilkhan.instaeclipse2.utils.core.IpcSecurity.registerCompanionOnlyReceiver(context, receiver,

@@ -137,4 +137,33 @@ public class BrokerPayloadTest {
             catch (java.io.IOException expected) { }
         }
     }
+
+    private static java.io.InputStream stream(String json) {
+        return new java.io.ByteArrayInputStream(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Test public void largeOverridesStayOutOfInlineAndSettingsPayloads() throws Exception {
+        String json = "{\"x\":\"" + repeated("界", BrokerPayload.MAX_OVERRIDE_CHARS - 8) + "\"}";
+        assertEquals(json, BrokerPayload.readOverrides(stream(json)));
+        rejects(() -> BrokerPayload.validateInlineOverrides(json));
+        assertThrows(BrokerPayload.ConfigTooLargeException.class, () -> BrokerPayload.readConfig(stream(json)));
+        assertThrows(BrokerPayload.ConfigTooLargeException.class, () -> BrokerPayload.readOverrides(stream(json + " ")));
+    }
+
+    @Test public void denseOverridesSurviveBothImportChecks() throws Exception {
+        String json = "{\"values\":[" + repeated("1,", 20_000) + "0]}";
+        assertEquals(json, BrokerPayload.readOverrides(stream("\ufeff" + json)));
+        BrokerPayload.validateInlineOverrides(json);
+        rejects(() -> BrokerPayload.validateConfig(json));
+    }
+
+    @Test public void overridesRejectCorruptionAndExcessiveComplexity() {
+        for (String json : new String[]{"[]", "{\"x\":\"" + repeated("x", 220_000),
+                "{\"x\":" + repeated("[", 33) + "0" + repeated("]", 33) + "}",
+                "{\"x\":[" + repeated("1,", 262_144) + "0]}"}) {
+            assertThrows(IllegalArgumentException.class, () -> BrokerPayload.readOverrides(stream(json)));
+        }
+        assertThrows(java.io.IOException.class, () -> BrokerPayload.readOverrides(
+                new java.io.ByteArrayInputStream(new byte[]{'{', (byte) 0xff, '}'})));
+    }
 }

@@ -26,10 +26,29 @@ public final class BrokerPayload {
     public static final String FRAME_REQUEST = "selectedDownloadRequest";
     public static final int MAX_PARCEL_BYTES = 600 * 1024;
     public static final int MAX_CONFIG_CHARS = 200_000;
+    public static final int MAX_OVERRIDE_CHARS = 4_000_000;
+    private static final int MAX_INLINE_TOKENS = 16_384;
+    private static final int MAX_OVERRIDE_TOKENS = 262_144;
+    public static final class ConfigTooLargeException extends java.io.IOException {
+        public ConfigTooLargeException(int limit) { super("Maximum " + limit + " characters"); }
+    }
     private BrokerPayload() { }
 
-    /** Same UTF-16 character limit on disk imports and exports; strict UTF-8, bounded reads. */
+    /** Settings and exports use the inline UTF-16 character limit. */
     public static String readConfig(java.io.InputStream input) throws java.io.IOException {
+        return readConfig(input, MAX_CONFIG_CHARS, MAX_INLINE_TOKENS);
+    }
+
+    /** Developer overrides can travel by file. Keep settings and inline IPC bounded separately. */
+    public static String readOverrides(java.io.InputStream input) throws java.io.IOException {
+        return readConfig(input, MAX_OVERRIDE_CHARS, MAX_OVERRIDE_TOKENS);
+    }
+
+    public static void validateInlineOverrides(String json) {
+        jsonObject(json, MAX_CONFIG_CHARS, MAX_OVERRIDE_TOKENS);
+    }
+
+    private static String readConfig(java.io.InputStream input, int limit, int tokens) throws java.io.IOException {
         if (input == null) throw new java.io.IOException("No configuration stream");
         java.io.Reader reader = new java.io.InputStreamReader(input,
                 java.nio.charset.StandardCharsets.UTF_8.newDecoder());
@@ -37,11 +56,12 @@ public final class BrokerPayload {
         char[] buffer = new char[4096];
         int count;
         while ((count = reader.read(buffer)) != -1) {
-            if (text.length() + count > MAX_CONFIG_CHARS) throw new java.io.IOException("Configuration too large");
+            if (text.length() + count > limit) throw new ConfigTooLargeException(limit);
             text.append(buffer, 0, count);
         }
         String json = text.toString().trim();
-        jsonObject(json, MAX_CONFIG_CHARS);
+        if (json.startsWith("\uFEFF")) json = json.substring(1).trim();
+        jsonObject(json, limit, tokens);
         return json;
     }
 
@@ -132,6 +152,9 @@ public final class BrokerPayload {
     }
     private static Set<String> set(String... values) { return new HashSet<>(Arrays.asList(values)); }
     private static void jsonObject(String value, int maximum) {
+        jsonObject(value, maximum, MAX_INLINE_TOKENS);
+    }
+    private static void jsonObject(String value, int maximum, int tokenLimit) {
         bounded(value, maximum, true);
         // Streaming depth/token bounds before Gson materializes download arrays. No DASH parsing.
         try (JsonReader reader = new JsonReader(new StringReader(value))) {
@@ -139,7 +162,7 @@ public final class BrokerPayload {
             if (reader.peek() != JsonToken.BEGIN_OBJECT) invalid();
             int depth = 0, tokens = 0;
             while (reader.peek() != JsonToken.END_DOCUMENT) {
-                if (++tokens > 16_384) invalid();
+                if (++tokens > tokenLimit) invalid();
                 switch (reader.peek()) {
                     case BEGIN_OBJECT: reader.beginObject(); depth++; break;
                     case BEGIN_ARRAY: reader.beginArray(); depth++; break;
